@@ -32,6 +32,36 @@ public sealed class LoggingConfigurationTests : IDisposable
     }
 
     [Fact]
+    public void Lines_from_a_class_start_with_its_name_and_other_lines_have_no_stray_colon()
+    {
+        var logger = LoggingConfiguration.CreateLogger(_directory, verbose: false);
+        logger.ForContext("SourceContext", "MyMSD.Services.MyMsdClient").Information("Signed in.");
+        logger.Information("No source here");
+        logger.Dispose();
+
+        var contents = File.ReadAllText(Assert.Single(Directory.GetFiles(_directory, "mymsd-*.log")));
+        Assert.Contains("[INF] MyMSD.Services.MyMsdClient: Signed in.", contents, StringComparison.Ordinal);
+        Assert.Contains("[INF] No source here", contents, StringComparison.Ordinal);
+        Assert.DoesNotContain("[INF] : ", contents, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_new_log_file_is_started_when_the_size_limit_is_reached()
+    {
+        var logger = LoggingConfiguration.CreateLogger(_directory, verbose: false, maxFileSizeBytes: 1024);
+        for (var line = 0; line < 20; line++)
+        {
+            logger.Information("{Padding}", new string('x', 200));
+        }
+
+        logger.Dispose();
+
+        var files = Directory.GetFiles(_directory, "mymsd-*.log");
+        Assert.True(files.Length > 1, "Expected the log to roll onto more than one file.");
+        Assert.All(files, file => Assert.True(new FileInfo(file).Length <= 1024 + 512, "A log file grew well past the size limit."));
+    }
+
+    [Fact]
     public void Debug_events_are_only_enabled_in_verbose_mode()
     {
         using var normalLogger = LoggingConfiguration.CreateLogger(_directory, verbose: false);
