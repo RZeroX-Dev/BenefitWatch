@@ -41,7 +41,7 @@ internal static class Program
         Log.Logger = LoggingConfiguration.CreateLogger(AppPaths.Files.LogDir, options.Verbose);
 
         using var loggerFactory = LoggerFactory.Create(builder => builder.AddSerilog(Log.Logger, dispose: false));
-        var logger = loggerFactory.CreateLogger(nameof(Program));
+        var logger = loggerFactory.CreateLogger(typeof(Program).FullName!);
         if (logger.IsEnabled(LogLevel.Information))
         {
             logger.LogInformation("MyMSD {Version} starting.", typeof(Program).Assembly.GetName().Version!.ToString(3));
