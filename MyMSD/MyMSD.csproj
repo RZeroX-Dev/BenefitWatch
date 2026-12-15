@@ -8,6 +8,7 @@
     <AssemblyName>MyMSD</AssemblyName>
     <RootNamespace>MyMSD</RootNamespace>
     <Version>1.2.1</Version>
+    <ApplicationIcon>MyMSD.ico</ApplicationIcon>
   </PropertyGroup>
 
   <ItemGroup>
