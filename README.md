@@ -2,6 +2,8 @@
 
 A small console tool that signs in to **your own** MyMSD account and shows your benefit payments, appointments and traffic-light status. It tells you what changed since the last time you ran it, and writes a log file so you can see what happened.
 
+> **Unofficial.** This is an independent project. It is not made, endorsed or supported by the Ministry of Social Development or the MyMSD service it connects to, and the icon is original artwork, not an official logo.
+
 ## Quick start
 
 ```
