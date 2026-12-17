@@ -51,7 +51,7 @@ jobs:
               --runtime "$rid" \
               --self-contained true \
               -p:Version="${REF_NAME#v}" \
-              --output "publish/$rid/BenefitWatch"
+              --output "publish/$rid"
           done
 
       - name: Package (Windows)
@@ -60,7 +60,7 @@ jobs:
           REF_NAME: ${{ github.ref_name }}
         run: |
           New-Item -ItemType Directory -Path dist | Out-Null
-          Compress-Archive -Path publish\win-x64\BenefitWatch -DestinationPath "dist\BenefitWatch-$env:REF_NAME-win-x64.zip"
+          Compress-Archive -Path publish\win-x64\* -DestinationPath "dist\BenefitWatch-$env:REF_NAME-win-x64.zip"
 
       # Built on the same system it is packaged on, so the "executable" permission is kept.
       - name: Package (Linux and macOS)
@@ -72,7 +72,7 @@ jobs:
           mkdir dist
           for dir in publish/*/; do
             rid=$(basename "$dir")
-            tar -czf "dist/BenefitWatch-$REF_NAME-$rid.tar.gz" -C "$dir" BenefitWatch
+            tar -czf "dist/BenefitWatch-$REF_NAME-$rid.tar.gz" -C "$dir" .
           done
 
       - name: Upload package

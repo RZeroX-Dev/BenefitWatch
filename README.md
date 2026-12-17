@@ -185,7 +185,7 @@ Then open `coverage-report/index.html`.
 ## Continuous integration and releases
 
 - `.github/workflows/ci.yml` builds and tests on Windows, Linux and macOS for every push to `master` and every pull request.
-- `.github/workflows/release.yml` makes a release when you push a tag that starts with `v`. It builds and tests on Windows, Linux and macOS, publishes BenefitWatch for `win-x64`, `linux-x64`, `osx-arm64` and `osx-x64`, and creates a GitHub release with those downloads. Each download unpacks to a `BenefitWatch` folder. GitHub writes the release notes from the merged pull requests. A tag with a dash in it, like `v1.3.0-rc.1`, is marked as a pre-release.
+- `.github/workflows/release.yml` makes a release when you push a tag that starts with `v`. It builds and tests on Windows, Linux and macOS, publishes BenefitWatch for `win-x64`, `linux-x64`, `osx-arm64` and `osx-x64`, and creates a GitHub release with those downloads. Extract a download into its own folder, as it contains many files. GitHub writes the release notes from the merged pull requests. A tag with a dash in it, like `v1.3.0-rc.1`, is marked as a pre-release.
 
 To make a release, first merge everything you want in it to `master`, then update your local copy and tag it:
 
