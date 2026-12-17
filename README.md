@@ -160,12 +160,12 @@ Needs the .NET 11 SDK. The same steps work on Windows, Linux and macOS.
 dotnet restore
 dotnet build
 dotnet test
-dotnet publish BenefitWatch -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true
-dotnet publish BenefitWatch -c Release -r linux-x64 --self-contained true -p:PublishSingleFile=true
-dotnet publish BenefitWatch -c Release -r osx-arm64 --self-contained true -p:PublishSingleFile=true
+dotnet publish BenefitWatch -c Release -r win-x64 --self-contained true
+dotnet publish BenefitWatch -c Release -r linux-x64 --self-contained true
+dotnet publish BenefitWatch -c Release -r osx-arm64 --self-contained true
 ```
 
-Use the `-r` value for the system you are building for: `win-x64`, `linux-x64`, `osx-arm64` (Apple silicon Macs) or `osx-x64` (Intel Macs). The published program includes the .NET runtime, so nothing needs to be installed to run it (the downloads on the Releases page are built this way). Use `--self-contained false` instead for a much smaller file that needs the .NET 11 runtime installed.
+Use the `-r` value for the system you are building for: `win-x64`, `linux-x64`, `osx-arm64` (Apple silicon Macs) or `osx-x64` (Intel Macs). The published program includes the .NET runtime, so nothing needs to be installed to run it (the downloads on the Releases page are built this way). It is published as a folder, not a single file: you get `BenefitWatch` (`BenefitWatch.exe` on Windows) plus the runtime and its other files in `BenefitWatch/bin/Release/net11.0/<rid>/publish`. Keep the files together and run the program from that folder. Use `--self-contained false` instead for a much smaller folder that needs the .NET 11 runtime installed.
 
 ## Code coverage
 
@@ -185,7 +185,7 @@ Then open `coverage-report/index.html`.
 ## Continuous integration and releases
 
 - `.github/workflows/ci.yml` builds and tests on Windows, Linux and macOS for every push to `master` and every pull request.
-- `.github/workflows/release.yml` makes a release when you push a tag that starts with `v`. It builds and tests on Windows, Linux and macOS, publishes BenefitWatch for `win-x64`, `linux-x64`, `osx-arm64` and `osx-x64`, and creates a GitHub release with those downloads. GitHub writes the release notes from the merged pull requests. A tag with a dash in it, like `v1.3.0-rc.1`, is marked as a pre-release.
+- `.github/workflows/release.yml` makes a release when you push a tag that starts with `v`. It builds and tests on Windows, Linux and macOS, publishes BenefitWatch for `win-x64`, `linux-x64`, `osx-arm64` and `osx-x64`, and creates a GitHub release with those downloads. Extract a download into its own folder, as it contains many files. GitHub writes the release notes from the merged pull requests. A tag with a dash in it, like `v1.3.0-rc.1`, is marked as a pre-release.
 
 To make a release, first merge everything you want in it to `master`, then update your local copy and tag it:
 
