@@ -152,35 +152,37 @@ The application uses the following NuGet packages:
 
 The test project uses xUnit v3 (`xunit.v3`) and `Microsoft.NET.Test.Sdk` for unit testing, and `Microsoft.Testing.Extensions.CodeCoverage` for code coverage.
 
-## First build
+## Build and run
 
-Needs the .NET 11 SDK. The same steps work on Windows, Linux and macOS.
+You need the [.NET 11 SDK](https://dotnet.microsoft.com/download/dotnet/11.0) on Windows, Linux or macOS. These commands are the same on all three:
 
 ```
-dotnet restore
-dotnet build
+dotnet build -c Release
 dotnet test
-dotnet publish BenefitWatch -c Release -r win-x64 --self-contained true
-dotnet publish BenefitWatch -c Release -r linux-x64 --self-contained true
-dotnet publish BenefitWatch -c Release -r osx-arm64 --self-contained true
+dotnet run --project BenefitWatch -c Release -- --setup    # first run: enter your details
+dotnet run --project BenefitWatch -c Release
 ```
 
-Use the `-r` value for the system you are building for: `win-x64`, `linux-x64`, `osx-arm64` (Apple silicon Macs) or `osx-x64` (Intel Macs). The published program includes the .NET runtime, so nothing needs to be installed to run it (the downloads on the Releases page are built this way). It is published as a folder, not a single file: you get `BenefitWatch` (`BenefitWatch.exe` on Windows) plus the runtime and its other files in `BenefitWatch/bin/Release/net11.0/<rid>/publish`. Keep the files together and run the program from that folder. Use `--self-contained false` instead for a much smaller folder that needs the .NET 11 runtime installed.
-
-## Code coverage
+Self-contained build (the .NET runtime is included), for the system you want to run it on:
 
 ```
-dotnet test --coverage --coverage-output-format cobertura
+dotnet publish BenefitWatch -c Release -r win-x64 --self-contained true -o publish/win-x64        # Windows
+dotnet publish BenefitWatch -c Release -r linux-x64 --self-contained true -o publish/linux-x64    # Linux
+dotnet publish BenefitWatch -c Release -r osx-arm64 --self-contained true -o publish/osx-arm64    # macOS, Apple silicon
+dotnet publish BenefitWatch -c Release -r osx-x64 --self-contained true -o publish/osx-x64        # macOS, Intel
 ```
 
-This writes a `*.cobertura.xml` file in a `TestResults` folder. To turn it into a readable HTML report:
+Then run `BenefitWatch.exe` (Windows) or `./BenefitWatch` (Linux and macOS) from that folder, keeping the other files beside it.
+
+### Tests
+
+The tests use xUnit v3 on Microsoft Testing Platform. `global.json` only tells `dotnet test` to use that runner; it doesn't pin an SDK version.
 
 ```
-dotnet tool install --global dotnet-reportgenerator-globaltool
-reportgenerator -reports:"**/*.cobertura.xml" -targetdir:coverage-report -assemblyfilters:+BenefitWatch
+dotnet test                                                    # run all tests
+dotnet test --coverage --coverage-output-format cobertura      # with code coverage
+dotnet run --project BenefitWatch.Tests                        # the test project is also a runnable exe
 ```
-
-Then open `coverage-report/index.html`.
 
 ## Continuous integration and releases
 
