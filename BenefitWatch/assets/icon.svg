@@ -1,12 +1,13 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" role="img" aria-label="BenefitWatch icon: an eye with a coin as the pupil">
-<!-- Original BenefitWatch artwork. An eye ("watch") whose pupil is a payment coin. Transparent background. -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" role="img" aria-label="BenefitWatch icon: a magnifying glass over a gold coin">
+<!-- Original BenefitWatch artwork. A magnifying glass held over a payment coin: checking your payments. Transparent background. -->
 <defs>
-<linearGradient id="rim" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#17C3A6"/><stop offset="1" stop-color="#0C6F8C"/></linearGradient>
+<linearGradient id="frame" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#2EE6C4"/><stop offset="1" stop-color="#0F8FB0"/></linearGradient>
 <linearGradient id="coin" x1="0.15" y1="0.1" x2="0.85" y2="0.95"><stop offset="0" stop-color="#FFE98A"/><stop offset="1" stop-color="#FFA21F"/></linearGradient>
 </defs>
-<path d="M26 256C120 28 392 28 486 256C392 484 120 484 26 256Z" fill="#FBF7EE" stroke="url(#rim)" stroke-width="32" stroke-linejoin="round"/>
-<circle cx="256" cy="256" r="130" fill="#0A2E45"/>
-<circle cx="256" cy="256" r="106" fill="url(#coin)"/>
-<circle cx="256" cy="256" r="76" fill="none" stroke="#E8870F" stroke-width="14"/>
-<circle cx="206" cy="204" r="24" fill="#fff"/>
+<path d="M336 336L452 452" fill="none" stroke="url(#frame)" stroke-width="88" stroke-linecap="round"/>
+<circle cx="206" cy="206" r="152" fill="#0A2E45"/>
+<circle cx="206" cy="206" r="124" fill="url(#coin)"/>
+<circle cx="206" cy="206" r="88" fill="none" stroke="#E8870F" stroke-width="15"/>
+<circle cx="206" cy="206" r="172" fill="none" stroke="url(#frame)" stroke-width="44"/>
+<path d="M85 140A140 140 0 0 1 154 76" fill="none" stroke="#fff" stroke-opacity="0.55" stroke-width="15" stroke-linecap="round"/>
 </svg>
