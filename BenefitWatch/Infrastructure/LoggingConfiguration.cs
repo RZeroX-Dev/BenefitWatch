@@ -20,6 +20,7 @@ internal static class LoggingConfiguration
         return new LoggerConfiguration()
             .MinimumLevel.Is(verbose ? LogEventLevel.Debug : LogEventLevel.Information)
             .Enrich.With<SourcePrefixEnricher>()
+            .Enrich.With<UtcTimestampEnricher>()
             .WriteTo.File(
                 Path.Combine(directory, "benefitwatch-.log"),
                 rollingInterval: RollingInterval.Day,
@@ -27,9 +28,19 @@ internal static class LoggingConfiguration
                 fileSizeLimitBytes: maxFileSizeBytes,
                 rollOnFileSizeLimit: true,
                 shared: true,
-                outputTemplate: "{Timestamp:yyyy-MM-dd HH:mm:ss.fff zzz} [{Level:u3}] {SourcePrefix:l}{Message:lj}{NewLine}{Exception}")
+                outputTemplate: "{Utc:yyyy-MM-dd HH:mm:ss.fff}Z [{Level:u3}] {SourcePrefix:l}{Message:lj}{NewLine}{Exception}")
             .CreateLogger();
     }
+}
+
+/// <summary>
+/// Adds the event time in UTC as the "Utc" property, so every line is stamped in UTC whatever the machine's
+/// time zone is. (The built-in Timestamp is local time.)
+/// </summary>
+internal sealed class UtcTimestampEnricher : ILogEventEnricher
+{
+    public void Enrich(LogEvent logEvent, ILogEventPropertyFactory propertyFactory) =>
+        logEvent.AddPropertyIfAbsent(propertyFactory.CreateProperty("Utc", logEvent.Timestamp.UtcDateTime));
 }
 
 /// <summary>
