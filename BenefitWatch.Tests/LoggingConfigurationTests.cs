@@ -1,3 +1,5 @@
+using System.Globalization;
+using System.Text.RegularExpressions;
 using BenefitWatch.Infrastructure;
 using Serilog.Events;
 using Xunit;
@@ -29,6 +31,23 @@ public sealed class LoggingConfigurationTests : IDisposable
         Assert.Contains("[INF] BenefitWatch test started", contents, StringComparison.Ordinal);
         Assert.Contains("[ERR] BenefitWatch test failed", contents, StringComparison.Ordinal);
         Assert.Contains("InvalidOperationException: test failure", contents, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Each_line_starts_with_a_utc_timestamp_ending_in_Z()
+    {
+        var before = DateTime.UtcNow.AddSeconds(-1);
+        var logger = LoggingConfiguration.CreateLogger(_directory, verbose: false);
+        logger.Information("Timestamp check");
+        logger.Dispose();
+        var after = DateTime.UtcNow.AddSeconds(1);
+
+        var line = File.ReadAllLines(Assert.Single(Directory.GetFiles(_directory, "benefitwatch-*.log")))[0];
+        var match = Regex.Match(line, @"^(\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}\.\d{3})Z \[INF\] Timestamp check$");
+        Assert.True(match.Success, $"Unexpected log line: {line}");
+
+        var written = DateTime.ParseExact(match.Groups[1].Value, "yyyy-MM-dd HH:mm:ss.fff", CultureInfo.InvariantCulture);
+        Assert.InRange(written, before, after);
     }
 
     [Fact]

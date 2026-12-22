@@ -80,15 +80,15 @@ The first run only records a baseline and reports nothing. `--reset` deletes the
 
 ## Logging
 
-Each run writes to a daily log file in the `logs` folder inside the data folder (see [Where things are stored](#where-things-are-stored)) using Serilog. Log files use the `benefitwatch-yyyyMMdd.log` naming pattern, and each file is capped at 10 MB: a busier day continues in `benefitwatch-yyyyMMdd_001.log`, `_002` and so on. The 14 most recent files are retained. Each line starts with the name of the class that wrote it. The application uses Microsoft `ILogger<T>` interfaces, with Serilog providing the file sink.
+Each run writes to a daily log file in the `logs` folder inside the data folder (see [Where things are stored](#where-things-are-stored)) using Serilog. Log files use the `benefitwatch-yyyyMMdd.log` naming pattern, and each file is capped at 10 MB: a busier day continues in `benefitwatch-yyyyMMdd_001.log`, `_002` and so on. The 14 most recent files are retained. Each line starts with its time in UTC (the `Z` means UTC), then the level, then the name of the class that wrote it. The date in a file name is the local date, so a file can hold lines from the previous or next UTC day. The application uses Microsoft `ILogger<T>` interfaces, with Serilog providing the file sink.
 
 ```
-2026-11-24 20:51:03.412 +13:00 [INF] BenefitWatch.Program: BenefitWatch 1.3.0 starting.
-2026-11-24 20:51:04.100 +13:00 [INF] BenefitWatch.Services.MyMsdClient: Signed in.
-2026-11-24 20:51:05.002 +13:00 [INF] BenefitWatch.App: Loaded 1 benefit(s) and 1 appointment(s).
-2026-11-24 20:51:05.003 +13:00 [INF] BenefitWatch.App: 1 change(s) since the last run.
-2026-11-24 20:51:05.003 +13:00 [INF] BenefitWatch.App: Change: Next payment date updated
-2026-11-24 20:51:05.120 +13:00 [INF] BenefitWatch.Program: Finished with exit code 0 in 2144 ms.
+2026-11-24 07:51:03.412Z [INF] BenefitWatch.Program: BenefitWatch 1.3.1 starting.
+2026-11-24 07:51:04.100Z [INF] BenefitWatch.Services.MyMsdClient: Signed in.
+2026-11-24 07:51:05.002Z [INF] BenefitWatch.App: Loaded 1 benefit(s) and 1 appointment(s).
+2026-11-24 07:51:05.003Z [INF] BenefitWatch.App: 1 change(s) since the last run.
+2026-11-24 07:51:05.003Z [INF] BenefitWatch.App: Change: Next payment date updated
+2026-11-24 07:51:05.120Z [INF] BenefitWatch.Program: Finished with exit code 0 in 2144 ms.
 ```
 
 - It records key application events, errors with stack traces, HTTP status and timing, and a generic description of each change such as "Payment amount changed".
@@ -187,15 +187,15 @@ dotnet run --project BenefitWatch.Tests                        # the test projec
 ## Continuous integration and releases
 
 - `.github/workflows/ci.yml` builds and tests on Windows, Linux and macOS for every push to `master` and every pull request.
-- `.github/workflows/release.yml` makes a release when you push a tag that starts with `v`. It builds and tests on Windows, Linux and macOS, publishes BenefitWatch for `win-x64`, `linux-x64`, `osx-arm64` and `osx-x64`, and creates a GitHub release with those downloads. Extract a download into its own folder, as it contains many files. GitHub writes the release notes from the merged pull requests. A tag with a dash in it, like `v1.3.0-rc.1`, is marked as a pre-release.
+- `.github/workflows/release.yml` makes a release when you push a tag that starts with `v`. It builds and tests on Windows, Linux and macOS, publishes BenefitWatch for `win-x64`, `linux-x64`, `osx-arm64` and `osx-x64`, and creates a GitHub release with those downloads. Extract a download into its own folder, as it contains many files. GitHub writes the release notes from the merged pull requests. A tag with a dash in it, like `v1.3.1-rc.1`, is marked as a pre-release.
 
 To make a release, first merge everything you want in it to `master`, then update your local copy and tag it:
 
 ```
 git switch master
 git pull
-git tag v1.3.0
-git push origin v1.3.0
+git tag v1.3.1
+git push origin v1.3.1
 ```
 
-Pulling first matters: a tag points at the commit you are on when you create it. The published programs take their version from the tag, so `v1.3.0` gives `1.3.0`. Also change `<Version>` in `BenefitWatch/BenefitWatch.csproj` to the same number, so builds you make yourself report it too.
+Pulling first matters: a tag points at the commit you are on when you create it. The published programs take their version from the tag, so `v1.3.1` gives `1.3.1`. Also change `<Version>` in `BenefitWatch/BenefitWatch.csproj` to the same number, so builds you make yourself report it too.
