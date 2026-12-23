@@ -1,3 +1,4 @@
+using System.Globalization;
 using Serilog;
 using Serilog.Core;
 using Serilog.Events;
@@ -28,7 +29,9 @@ internal static class LoggingConfiguration
                 fileSizeLimitBytes: maxFileSizeBytes,
                 rollOnFileSizeLimit: true,
                 shared: true,
-                outputTemplate: "{Utc:yyyy-MM-dd HH:mm:ss.fff}Z [{Level:u3}] {SourcePrefix:l}{Message:lj}{NewLine}{Exception}")
+                // ISO 8601 needs the Gregorian calendar and ":" separators, whatever the machine's culture is.
+                formatProvider: CultureInfo.InvariantCulture,
+                outputTemplate: "{Utc:yyyy-MM-ddTHH:mm:ss.fff}Z [{Level:u3}] {SourcePrefix:l}{Message:lj}{NewLine}{Exception}")
             .CreateLogger();
     }
 }

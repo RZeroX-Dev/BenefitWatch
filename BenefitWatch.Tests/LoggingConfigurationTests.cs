@@ -43,10 +43,10 @@ public sealed class LoggingConfigurationTests : IDisposable
         var after = DateTime.UtcNow.AddSeconds(1);
 
         var line = File.ReadAllLines(Assert.Single(Directory.GetFiles(_directory, "benefitwatch-*.log")))[0];
-        var match = Regex.Match(line, @"^(\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}\.\d{3})Z \[INF\] Timestamp check$");
+        var match = Regex.Match(line, @"^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3})Z \[INF\] Timestamp check$");
         Assert.True(match.Success, $"Unexpected log line: {line}");
 
-        var written = DateTime.ParseExact(match.Groups[1].Value, "yyyy-MM-dd HH:mm:ss.fff", CultureInfo.InvariantCulture);
+        var written = DateTime.ParseExact(match.Groups[1].Value, "yyyy-MM-ddTHH:mm:ss.fff", CultureInfo.InvariantCulture);
         Assert.InRange(written, before, after);
     }
 
