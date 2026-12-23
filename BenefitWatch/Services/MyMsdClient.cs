@@ -223,9 +223,14 @@ internal sealed class MyMsdClient : IDisposable
             var responseBody = await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
 
             // Only the method, path, status and timing are logged, never headers or bodies.
+            if (_logger.IsEnabled(LogLevel.Information))
+            {
+                _logger.LogInformation("{Method} {Path} -> {StatusCode} in {ElapsedMilliseconds} ms", request.Method, path, (int)response.StatusCode, stopwatch.ElapsedMilliseconds);
+            }
+
             if (_logger.IsEnabled(LogLevel.Debug))
             {
-                _logger.LogDebug("{Method} {Path} -> {StatusCode} in {ElapsedMilliseconds} ms", request.Method, path, (int)response.StatusCode, stopwatch.ElapsedMilliseconds);
+                _logger.LogDebug("{Method} {Path} returned {Length} characters", request.Method, path, responseBody.Length);
             }
 
             Ui.Verbose($"{request.Method} {path} -> {(int)response.StatusCode}", responseBody);

@@ -118,6 +118,7 @@ internal sealed class App(
         {
             deviceStore.Clear();
             snapshotStore.Delete();
+            Log.Information("Reset: cleared the saved device and snapshot.");
             Ui.Success("Forgot the verified device and the saved snapshot. Your settings were kept.");
             return ExitCodes.Ok;
         }
@@ -135,6 +136,7 @@ internal sealed class App(
             var previousClientNumber = settings?.ClientNumber ?? "";
             settings = Wizard.Run(settings ?? new Settings());
             settingsStore.Save(settings);
+            Log.Information("Saved settings.");
             Ui.Success($"Saved settings to {_files.Settings}");
 
             if (previousClientNumber.Length > 0 && previousClientNumber != settings.ClientNumber)
@@ -142,6 +144,7 @@ internal sealed class App(
                 // The saved device and snapshot belong to a different account.
                 deviceStore.Clear();
                 snapshotStore.Delete();
+                Log.Information("Client number changed: cleared the saved device and snapshot.");
             }
         }
 
@@ -191,6 +194,7 @@ internal sealed class App(
         Output(snapshot, changes);
 
         snapshotStore.Save(snapshot);
+        Log.Information("Saved the snapshot.");
 
         return ExitCodes.Ok;
     }
@@ -227,6 +231,11 @@ internal sealed class App(
                 await client.LoginAsync(settings.ClientNumber, dateOfBirth, pin, cancellationToken).ConfigureAwait(false);
                 return await client.GetCsrfTokenAsync(cancellationToken).ConfigureAwait(false);
             }).ConfigureAwait(false);
+
+            if (usedSavedCookie)
+            {
+                Log.Information("Using the saved device verification.");
+            }
 
             if (!usedSavedCookie)
             {
@@ -269,6 +278,7 @@ internal sealed class App(
             }
             catch (DeviceNotVerifiedException) when (usedSavedCookie && Ui.CanPrompt)
             {
+                Log.Information("The saved device verification has expired.");
                 Ui.Warn("The saved device verification has expired. Verifying again.");
                 deviceStore.Clear();
                 deviceCookie = null;
@@ -293,6 +303,7 @@ internal sealed class App(
     private static async Task VerifyDeviceAsync(MyMsdClient client, string csrfToken, CancellationToken cancellationToken)
     {
         var verificationToken = await Ui.WorkAsync("Requesting a verification code", () => client.SendDeviceCodeAsync(csrfToken, cancellationToken)).ConfigureAwait(false);
+        Log.Information("Requested a verification code.");
         Ui.Info("A verification code has been sent to your registered device.");
 
         var wrongCodes = 0;
@@ -315,6 +326,7 @@ internal sealed class App(
 
                 resends++;
                 verificationToken = await Ui.WorkAsync("Requesting a new code", () => client.SendDeviceCodeAsync(csrfToken, cancellationToken)).ConfigureAwait(false);
+                Log.Information("Requested a verification code.");
                 Ui.Info("A new code has been sent.");
                 continue;
             }
@@ -322,11 +334,13 @@ internal sealed class App(
             var codeAccepted = await Ui.WorkAsync("Checking the code", () => client.VerifyDeviceCodeAsync(csrfToken, verificationToken, enteredCode, cancellationToken)).ConfigureAwait(false);
             if (codeAccepted)
             {
+                Log.Information("Device verified.");
                 Ui.Success("This device is now verified.");
                 return;
             }
 
             wrongCodes++;
+            Log.Information("The verification code was not accepted.");
             Ui.Warn($"That code was not accepted ({MaxCodeAttempts - wrongCodes} attempt(s) left).");
         }
 
