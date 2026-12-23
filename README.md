@@ -80,7 +80,7 @@ The first run only records a baseline and reports nothing. `--reset` deletes the
 
 ## Logging
 
-Each run writes to a daily log file in the `logs` folder inside the data folder (see [Where things are stored](#where-things-are-stored)) using Serilog. Log files use the `benefitwatch-yyyyMMdd.log` naming pattern, and each file is capped at 10 MB: a busier day continues in `benefitwatch-yyyyMMdd_001.log`, `_002` and so on. The 14 most recent files are retained. Each line starts with its time in UTC in ISO 8601 format (the `Z` means UTC), then the level, then, for lines from a part of the app such as `BenefitWatch.Services`, the namespace and class that wrote it. The date in a file name is the local date, so a file can hold lines from the previous or next UTC day. The application uses Microsoft `ILogger<T>` interfaces, with Serilog providing the file sink.
+Each run writes to a daily log file in the `logs` folder inside the data folder (see [Where things are stored](#where-things-are-stored)) using Serilog. Log files use the `benefitwatch-yyyyMMdd.log` naming pattern, and each file is capped at 10 MB: a busier day continues in `benefitwatch-yyyyMMdd_001.log`, `_002` and so on. The 14 most recent files are retained. Each line starts with its time in UTC in ISO 8601 format (the `Z` means UTC), then the level, then, for lines from a part of the app such as `BenefitWatch.Services`, the namespace and class that wrote it. The date in a file name is the local date, so a file can hold lines from the previous or next UTC day. App-level code logs through Serilog's `Log`, and classes such as `MyMsdClient` use Microsoft's `ILogger<T>`, with Serilog providing the file sink.
 
 ```
 2026-11-24T07:51:03.412Z [INF] Starting BenefitWatch 1.3.1.

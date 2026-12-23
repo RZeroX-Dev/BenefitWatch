@@ -64,19 +64,6 @@ public sealed class LoggingConfigurationTests : IDisposable
         Assert.DoesNotContain("[INF] : ", contents, StringComparison.Ordinal);
     }
 
-    [Theory]
-    [InlineData("BenefitWatch.Program")]
-    [InlineData("BenefitWatch.App")]
-    public void App_level_lines_have_no_source_prefix(string source)
-    {
-        var logger = LoggingConfiguration.CreateLogger(_directory, verbose: false);
-        logger.ForContext("SourceContext", source).Information("App-level event");
-        logger.Dispose();
-
-        var line = File.ReadAllLines(Assert.Single(Directory.GetFiles(_directory, "benefitwatch-*.log")))[0];
-        Assert.EndsWith("Z [INF] App-level event", line, StringComparison.Ordinal);
-    }
-
     [Fact]
     public void A_new_log_file_is_started_when_the_size_limit_is_reached()
     {

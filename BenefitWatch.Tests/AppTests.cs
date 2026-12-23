@@ -57,7 +57,7 @@ public sealed class AppTests : IDisposable
         var options = Options.Parse(args, out var error);
         Assert.Null(error);
 
-        var app = new App(options, NullLogger<App>.Instance, NullLoggerFactory.Instance, _files, _site.CreateClient);
+        var app = new App(options, NullLoggerFactory.Instance, _files, _site.CreateClient);
         return await app.RunAsync(cancellationToken);
     }
 

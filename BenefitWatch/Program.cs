@@ -41,11 +41,7 @@ internal static class Program
         Log.Logger = LoggingConfiguration.CreateLogger(AppPaths.Files.LogDir, options.Verbose);
 
         using var loggerFactory = LoggerFactory.Create(builder => builder.AddSerilog(Log.Logger, dispose: false));
-        var logger = loggerFactory.CreateLogger(typeof(Program).FullName!);
-        if (logger.IsEnabled(LogLevel.Information))
-        {
-            logger.LogInformation("Starting BenefitWatch {Version}.", AppInfo.Version);
-        }
+        Log.Information("Starting BenefitWatch {Version}.", AppInfo.Version);
 
         var stopwatch = Stopwatch.StartNew();
 
@@ -65,11 +61,8 @@ internal static class Program
             Ui.Warn("Cancelling... (press Ctrl+C again to force quit)");
         };
 
-        var exitCode = await new App(options, loggerFactory.CreateLogger<App>(), loggerFactory).RunAsync(cancellationSource.Token).ConfigureAwait(false);
-        if (logger.IsEnabled(LogLevel.Information))
-        {
-            logger.LogInformation("Finished with exit code {ExitCode} in {ElapsedMilliseconds} ms.", exitCode, stopwatch.ElapsedMilliseconds);
-        }
+        var exitCode = await new App(options, loggerFactory).RunAsync(cancellationSource.Token).ConfigureAwait(false);
+        Log.Information("Finished with exit code {ExitCode} in {ElapsedMilliseconds} ms.", exitCode, stopwatch.ElapsedMilliseconds);
 
         Log.CloseAndFlush();
 
