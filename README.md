@@ -84,16 +84,23 @@ Each run writes to a daily log file in the `logs` folder inside the data folder 
 
 ```
 2026-11-24T07:51:03.412Z [INF] Starting BenefitWatch 1.3.1.
+2026-11-24T07:51:04.090Z [INF] BenefitWatch.Services.MyMsdClient: POST /session/login/pin -> 200 in 640 ms
 2026-11-24T07:51:04.100Z [INF] BenefitWatch.Services.MyMsdClient: Signed in.
+2026-11-24T07:51:04.420Z [INF] BenefitWatch.Services.MyMsdClient: GET /rest/session -> 200 in 310 ms
+2026-11-24T07:51:04.425Z [INF] Using the saved device verification.
+2026-11-24T07:51:04.780Z [INF] BenefitWatch.Services.MyMsdClient: GET /rest/client -> 200 in 350 ms
+2026-11-24T07:51:04.860Z [INF] BenefitWatch.Services.MyMsdClient: GET /rest/appointments -> 200 in 430 ms
+2026-11-24T07:51:04.990Z [INF] BenefitWatch.Services.MyMsdClient: GET /rest/benefits/summary -> 200 in 560 ms
 2026-11-24T07:51:05.002Z [INF] Loaded 1 benefit(s) and 1 appointment(s).
 2026-11-24T07:51:05.003Z [INF] 1 change(s) since the last run.
 2026-11-24T07:51:05.003Z [INF] Change: Next payment date updated
+2026-11-24T07:51:05.100Z [INF] Saved the snapshot.
 2026-11-24T07:51:05.120Z [INF] Finished with exit code 0 in 2144 ms.
 ```
 
-- It records key application events, errors with stack traces, HTTP status and timing, and a generic description of each change such as "Payment amount changed".
+- It records key application events, errors with stack traces, the status and time of each request, device verification, when your settings and snapshot are saved or cleared, and a generic description of each change such as "Payment amount changed".
 - It never records your PIN, date of birth, client number, cookies, verification codes, CSRF token, response bodies, or the amounts, names and dates in the report.
-- Normal runs log at Information level. `--verbose` also logs Debug detail (every request's method, path, status and time).
+- Normal runs log at Information level. `--verbose` also logs Debug detail: why a request attempt failed, and the size of each response.
 - Logging is provided by Serilog through Microsoft.Extensions.Logging. Do not log PINs, dates of birth, client numbers, cookies, CSRF tokens, or raw response bodies.
 
 ## Where things are stored
