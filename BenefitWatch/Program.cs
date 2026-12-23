@@ -44,7 +44,7 @@ internal static class Program
         var logger = loggerFactory.CreateLogger(typeof(Program).FullName!);
         if (logger.IsEnabled(LogLevel.Information))
         {
-            logger.LogInformation("Starting BenefitWatch {Version}.", typeof(Program).Assembly.GetName().Version!.ToString(3));
+            logger.LogInformation("Starting BenefitWatch {Version}.", AppInfo.Version);
         }
 
         var stopwatch = Stopwatch.StartNew();

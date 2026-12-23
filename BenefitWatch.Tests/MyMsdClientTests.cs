@@ -44,7 +44,7 @@ public class MyMsdClientTests
         Assert.Contains("\"pin\":\"654321\"", request.Body, StringComparison.Ordinal);
         Assert.Equal("XMLHttpRequest", request.Headers["X-Requested-With"]);
         Assert.Equal("https://my.msd.govt.nz/login", request.Headers["Referer"]);
-        Assert.Matches(@"^BenefitWatch/\d+\.\d+\.\d+$", request.Headers["User-Agent"]);
+        Assert.Matches(@"^BenefitWatch/\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?$", request.Headers["User-Agent"]);
     }
 
     [Theory]
