@@ -1,5 +1,6 @@
 using System.Text.Json;
 using Microsoft.Extensions.Logging;
+using Serilog;
 using BenefitWatch.Cli;
 using BenefitWatch.Domain;
 using BenefitWatch.Infrastructure;
@@ -9,7 +10,6 @@ using BenefitWatch.Storage;
 namespace BenefitWatch;
 
 /// <param name="options">The command-line options.</param>
-/// <param name="logger">Where this class logs.</param>
 /// <param name="loggerFactory">Used to make the logger for each <see cref="MyMsdClient"/>.</param>
 /// <param name="files">Where the settings, device and snapshot files are. Normally null (the real data folder); tests pass a temporary one.</param>
 /// <param name="clientFactory">
@@ -18,7 +18,6 @@ namespace BenefitWatch;
 /// </param>
 internal sealed class App(
     Options options,
-    ILogger<App> logger,
     ILoggerFactory loggerFactory,
     AppFiles? files = null,
     Func<string?, MyMsdClient>? clientFactory = null)
@@ -39,66 +38,63 @@ internal sealed class App(
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
-            logger.LogInformation("Run cancelled by the user.");
+            Log.Information("Run cancelled by the user.");
             Ui.Warn("Cancelled.");
             return ExitCodes.Cancelled;
         }
         catch (UserCancelledException ex)
         {
-            if (logger.IsEnabled(LogLevel.Information))
-            {
-                logger.LogInformation("Run cancelled: {Reason}", ex.Message);
-            }
+            Log.Information("Run cancelled: {Reason}", ex.Message);
 
             Ui.Warn(ex.Message);
             return ExitCodes.Cancelled;
         }
         catch (ConfigException ex)
         {
-            logger.LogWarning(ex, "Configuration problem.");
+            Log.Warning(ex, "Configuration problem.");
             Ui.Error(ex.Message);
             return ExitCodes.Config;
         }
         catch (MyMsdAuthException ex)
         {
-            logger.LogWarning(ex, "MyMSD authentication failed.");
+            Log.Warning(ex, "MyMSD authentication failed.");
             Ui.Error(ex.Message);
             return ExitCodes.AuthFailed;
         }
         catch (DeviceNotVerifiedException ex)
         {
-            logger.LogWarning(ex, "Device verification is required.");
+            Log.Warning(ex, "Device verification is required.");
             Ui.Error(ex.Message);
             return ExitCodes.VerificationRequired;
         }
         catch (MyMsdException ex)
         {
-            logger.LogError(ex, "MyMSD operation failed.");
+            Log.Error(ex, "MyMSD operation failed.");
             Ui.Error(ex.Message);
             return ExitCodes.ServiceError;
         }
         catch (OperationCanceledException ex)
         {
-            logger.LogError(ex, "The request to MyMSD timed out.");
+            Log.Error(ex, "The request to MyMSD timed out.");
             Ui.Error("The request to MyMSD timed out. Try again in a moment.");
             return ExitCodes.ServiceError;
         }
         catch (HttpRequestException ex)
         {
-            logger.LogError(ex, "Network request failed.");
+            Log.Error(ex, "Network request failed.");
             Ui.Error($"Network problem: {ex.Message}");
             return ExitCodes.ServiceError;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            logger.LogError(ex, "File operation failed.");
+            Log.Error(ex, "File operation failed.");
             Ui.Error($"File problem: {ex.Message}");
             return ExitCodes.Config;
         }
         catch (Exception ex)
         {
             Ui.Error($"Unexpected error: {ex.Message}");
-            logger.LogError(ex, "Unexpected application error.");
+            Log.Error(ex, "Unexpected application error.");
             if (options.Verbose)
             {
                 Ui.Error(ex.ToString());
@@ -174,27 +170,21 @@ internal sealed class App(
         }
 
         var snapshot = await FetchSnapshotAsync(settings, dateOfBirth, pin, deviceStore, cancellationToken).ConfigureAwait(false);
-        if (logger.IsEnabled(LogLevel.Information))
-        {
-            logger.LogInformation("Loaded {BenefitCount} benefit(s) and {AppointmentCount} appointment(s).", snapshot.Benefits.Count, snapshot.Appointments.Count);
-        }
+        Log.Information("Loaded {BenefitCount} benefit(s) and {AppointmentCount} appointment(s).", snapshot.Benefits.Count, snapshot.Appointments.Count);
 
         var previousSnapshot = snapshotStore.Load();
         var changes = ChangeDetector.Diff(previousSnapshot, snapshot);
         if (previousSnapshot is null)
         {
-            logger.LogInformation("No earlier snapshot, so this run is the baseline.");
+            Log.Information("No earlier snapshot, so this run is the baseline.");
         }
         else
         {
-            if (logger.IsEnabled(LogLevel.Information))
+            Log.Information("{ChangeCount} change(s) since the last run.", changes.Count);
+            foreach (var change in changes)
             {
-                logger.LogInformation("{ChangeCount} change(s) since the last run.", changes.Count);
-                foreach (var change in changes)
-                {
-                    // Summary only: the detail text can contain amounts and appointment information.
-                    logger.LogInformation("Change: {ChangeSummary}", change.Summary);
-                }
+                // Summary only: the detail text can contain amounts and appointment information.
+                Log.Information("Change: {ChangeSummary}", change.Summary);
             }
         }
 
