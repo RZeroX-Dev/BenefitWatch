@@ -403,7 +403,8 @@ public class MyMsdClientTests
 
         await client.LoginAsync("123456789", "1997-03-20", "654321", NoCancel);
 
-        Assert.Contains(logger.Entries, entry => entry.Level == LogLevel.Debug && entry.Message.StartsWith("POST /session/login/pin -> 200 in ", StringComparison.Ordinal));
+        Assert.Contains(logger.Entries, entry => entry.Level == LogLevel.Information && entry.Message.StartsWith("POST /session/login/pin -> 200 in ", StringComparison.Ordinal));
+        Assert.Contains(logger.Entries, entry => entry.Level == LogLevel.Debug && entry.Message.StartsWith("POST /session/login/pin returned ", StringComparison.Ordinal));
         Assert.Contains(logger.Entries, entry => entry.Level == LogLevel.Information && entry.Message == "Signed in.");
         Assert.All(logger.Entries, entry =>
         {
