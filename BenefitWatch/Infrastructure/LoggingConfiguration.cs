@@ -47,17 +47,22 @@ internal sealed class UtcTimestampEnricher : ILogEventEnricher
 }
 
 /// <summary>
-/// Adds "Namespace.Class: " to events logged from a class, and nothing to events without a source,
-/// so those lines don't start with a stray ": ".
+/// Adds "Namespace.Class: " to events logged from a class in a sub-namespace, such as BenefitWatch.Services.
+/// App-level events (from Program and App, which sit in the root namespace, or with no source) get nothing.
 /// </summary>
 internal sealed class SourcePrefixEnricher : ILogEventEnricher
 {
+    private const string RootNamespace = "BenefitWatch.";
+
     public void Enrich(LogEvent logEvent, ILogEventPropertyFactory propertyFactory)
     {
         var source = logEvent.Properties.TryGetValue("SourceContext", out var value) && value is ScalarValue { Value: string contextName }
             ? contextName
             : null;
-        var prefix = string.IsNullOrEmpty(source) ? "" : $"{source}: ";
+        var prefix = string.IsNullOrEmpty(source) || IsAppLevel(source) ? "" : $"{source}: ";
         logEvent.AddPropertyIfAbsent(propertyFactory.CreateProperty("SourcePrefix", prefix));
     }
+
+    private static bool IsAppLevel(string source) =>
+        source.StartsWith(RootNamespace, StringComparison.Ordinal) && source.IndexOf('.', RootNamespace.Length) < 0;
 }
