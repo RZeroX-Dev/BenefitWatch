@@ -37,7 +37,7 @@ internal static class Ui
 
     public static void Status(string message) => Err.WriteLine(new Seg(message));
 
-    // Application and service events are logged through ILogger<T>; console presentation stays separate.
+    // Application and service events are logged to the log file; console presentation stays separate.
 
     public static void Info(string message)
     {

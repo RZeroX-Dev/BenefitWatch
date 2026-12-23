@@ -20,7 +20,7 @@ internal sealed class MyMsdClient : IDisposable
     private const int MaxGetAttempts = 3;
 
     // The version comes from <Version> in BenefitWatch.csproj (or -p:Version when publishing a release).
-    private static readonly string UserAgent = $"BenefitWatch/{typeof(MyMsdClient).Assembly.GetName().Version!.ToString(3)}";
+    private static readonly string UserAgent = $"BenefitWatch/{AppInfo.Version}";
 
     private const string LoginRejectedAdvice =
         "Check your client number, date of birth and PIN by running `BenefitWatch --setup`. Repeated wrong PINs can lock your account, so don't keep retrying.";
