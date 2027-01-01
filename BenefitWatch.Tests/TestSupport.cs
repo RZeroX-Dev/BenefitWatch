@@ -104,7 +104,6 @@ internal sealed class ConsoleCapture : IDisposable
     private readonly bool _canPrompt = Ui.CanPrompt;
     private readonly bool _secretsAsLines = Ui.SecretsAsLines;
     private readonly ProgressMode _progress = Ui.Progress;
-    private readonly bool _verbose = Ui.VerboseEnabled;
     private readonly StringWriter _stdout = new();
     private readonly StringWriter _stderr = new();
 
@@ -119,7 +118,6 @@ internal sealed class ConsoleCapture : IDisposable
         Ui.CanPrompt = interactive;
         Ui.SecretsAsLines = true;
         Ui.Progress = ProgressMode.Lines;
-        Ui.VerboseEnabled = false;
     }
 
     /// <summary>Everything written to standard output (the report, or --json).</summary>
@@ -137,6 +135,5 @@ internal sealed class ConsoleCapture : IDisposable
         Ui.CanPrompt = _canPrompt;
         Ui.SecretsAsLines = _secretsAsLines;
         Ui.Progress = _progress;
-        Ui.VerboseEnabled = _verbose;
     }
 }

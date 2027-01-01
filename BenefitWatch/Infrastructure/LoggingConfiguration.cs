@@ -1,17 +1,40 @@
 using System.Globalization;
-using Microsoft.Extensions.Logging;
 using Serilog;
 using Serilog.Core;
 using Serilog.Events;
 
 namespace BenefitWatch.Infrastructure;
 
+/// <summary>The levels that can be chosen. Trace and Fatal are used by the code but are not choices.</summary>
+internal enum LogVerbosity
+{
+    Debug,
+    Information,
+    Warning,
+    Error,
+}
+
 internal static class LoggingConfiguration
 {
     /// <summary>Each log file is capped at this size; a new file is started when it fills.</summary>
     public const long DefaultMaxFileSizeBytes = 10 * 1024 * 1024;
 
-    public static Logger CreateLogger(string directory, LogEventLevel minimumLevel, long maxFileSizeBytes = DefaultMaxFileSizeBytes)
+    /// <summary>The level in force. Changing it affects the logger straight away.</summary>
+    public static LoggingLevelSwitch LevelSwitch { get; } = new(LogEventLevel.Information);
+
+    public static void Apply(LogVerbosity verbosity) =>
+        LevelSwitch.MinimumLevel = verbosity switch
+        {
+            LogVerbosity.Debug => LogEventLevel.Debug,
+            LogVerbosity.Warning => LogEventLevel.Warning,
+            LogVerbosity.Error => LogEventLevel.Error,
+            _ => LogEventLevel.Information,
+        };
+
+    /// <param name="directory">The folder for the log files.</param>
+    /// <param name="levelSwitch">Normally null (<see cref="LevelSwitch"/>); tests pass their own.</param>
+    /// <param name="maxFileSizeBytes">Where a log file is cut off and a new one started.</param>
+    public static Logger CreateLogger(string directory, LoggingLevelSwitch? levelSwitch = null, long maxFileSizeBytes = DefaultMaxFileSizeBytes)
     {
         Directory.CreateDirectory(directory);
         if (!OperatingSystem.IsWindows())
@@ -20,7 +43,8 @@ internal static class LoggingConfiguration
         }
 
         return new LoggerConfiguration()
-            .MinimumLevel.Is(minimumLevel)
+            .MinimumLevel.ControlledBy(levelSwitch ?? LevelSwitch)
+            .Enrich.FromLogContext()
             .Enrich.With<SourcePrefixEnricher>()
             .Enrich.With<UtcTimestampEnricher>()
             .WriteTo.File(
@@ -35,11 +59,6 @@ internal static class LoggingConfiguration
                 outputTemplate: "{Utc:yyyy-MM-ddTHH:mm:ss.fff}Z [{Level:u3}] {SourcePrefix:l}{Message:lj}{NewLine}{Exception}")
             .CreateLogger();
     }
-
-    /// <summary>Makes the factory for the <see cref="ILogger{T}"/> that classes use, writing through <paramref name="logger"/>.</summary>
-    public static ILoggerFactory CreateLoggerFactory(Serilog.ILogger logger) =>
-        // Let everything through here (the default drops Debug and Trace), so the Serilog level alone decides.
-        LoggerFactory.Create(builder => builder.SetMinimumLevel(LogLevel.Trace).AddSerilog(logger, dispose: false));
 }
 
 /// <summary>

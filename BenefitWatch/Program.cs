@@ -1,8 +1,7 @@
 using System.Diagnostics;
-using System.Runtime.InteropServices;
 using System.Text;
-using Microsoft.Extensions.Logging;
 using Serilog;
+using Serilog.Extensions.Logging;
 using BenefitWatch.Cli;
 using BenefitWatch.Infrastructure;
 
@@ -39,26 +38,54 @@ internal static class Program
             return ExitCodes.Ok;
         }
 
-        Log.Logger = LoggingConfiguration.CreateLogger(AppPaths.Files.LogDir, options.LogLevel);
+        Log.Logger = LoggingConfiguration.CreateLogger(AppPaths.Files.LogDir);
+        LoggingConfiguration.Apply(options.LogLevel);
+
         AppDomain.CurrentDomain.UnhandledException += (_, e) =>
+            Log.Fatal(e.ExceptionObject as Exception, "Unhandled exception");
+        TaskScheduler.UnobservedTaskException += (_, e) =>
         {
-            Log.Fatal(e.ExceptionObject as Exception, "BenefitWatch crashed.");
-            Log.CloseAndFlush();
+            Log.Error(e.Exception, "Unobserved task exception");
+            e.SetObserved();
         };
 
-        using var loggerFactory = LoggingConfiguration.CreateLoggerFactory(Log.Logger);
-        Log.Information("Starting BenefitWatch {Version}.", AppInfo.Version);
-        Log.Debug("Running on {OperatingSystem} with {Runtime}.", RuntimeInformation.OSDescription, RuntimeInformation.FrameworkDescription);
-        if (args.Length > 0)
+        int exitCode;
+        try
         {
-            // Only reached when every argument was recognised, so these are option names and levels.
-            Log.Debug("Options: {Options}", string.Join(' ', args));
+            exitCode = await RunAsync(options).ConfigureAwait(false);
         }
+        catch (Exception ex)
+        {
+            Log.Fatal(ex, "BenefitWatch crashed.");
+            Ui.Error($"BenefitWatch crashed: {ex.Message}");
+            exitCode = ExitCodes.Error;
+        }
+        finally
+        {
+            Log.CloseAndFlush();
+        }
+
+        // Wait for a key so a double-clicked window doesn't vanish. That only happens on Windows, so by
+        // default we pause only there, and only in a live terminal (not when output is redirected, e.g.
+        // `--json > file`); --pause / --no-pause override that.
+        if (ShouldPause(options, OperatingSystem.IsWindows(), Console.IsOutputRedirected, Console.IsInputRedirected))
+        {
+            Console.Error.WriteLine();
+            Theme.Err.Write(new Seg("Press any key to exit."));
+            Console.ReadKey(intercept: true);
+        }
+
+        return exitCode;
+    }
+
+    private static async Task<int> RunAsync(Options options)
+    {
+        using var loggerFactory = new SerilogLoggerFactory(Log.Logger);
+        Log.Information("Starting BenefitWatch {Version}.", AppInfo.Version);
 
         var stopwatch = Stopwatch.StartNew();
 
-        Ui.VerboseEnabled = options.Verbose;
-        Ui.Progress = ChooseProgressMode(Theme.Err.Unicode, options.Verbose);
+        Ui.Progress = ChooseProgressMode(Theme.Err.Unicode);
 
         using var cancellationSource = new CancellationTokenSource();
         Console.CancelKeyPress += (_, e) =>
@@ -76,18 +103,6 @@ internal static class Program
         var exitCode = await new App(options, loggerFactory).RunAsync(cancellationSource.Token).ConfigureAwait(false);
         Log.Information("Finished with exit code {ExitCode} in {ElapsedMilliseconds} ms.", exitCode, stopwatch.ElapsedMilliseconds);
 
-        Log.CloseAndFlush();
-
-        // Wait for a key so a double-clicked window doesn't vanish. That only happens on Windows, so by
-        // default we pause only there, and only in a live terminal (not when output is redirected, e.g.
-        // `--json > file`); --pause / --no-pause override that.
-        if (ShouldPause(options, OperatingSystem.IsWindows(), Console.IsOutputRedirected, Console.IsInputRedirected))
-        {
-            Console.Error.WriteLine();
-            Theme.Err.Write(new Seg("Press any key to exit."));
-            Console.ReadKey(intercept: true);
-        }
-
         return exitCode;
     }
 
@@ -99,7 +114,7 @@ internal static class Program
     internal static bool ShouldPause(Options options, bool isWindows, bool outputRedirected, bool inputRedirected) =>
         (options.Pause ?? (isWindows && !outputRedirected)) && !inputRedirected;
 
-    /// <summary>The spinner redraws one line, which only works on a live terminal and would garble raw dumps (--verbose).</summary>
-    internal static ProgressMode ChooseProgressMode(bool unicodeTerminal, bool verbose) =>
-        unicodeTerminal && !verbose ? ProgressMode.Spinner : ProgressMode.Lines;
+    /// <summary>The spinner redraws one line, which only works on a live terminal.</summary>
+    internal static ProgressMode ChooseProgressMode(bool unicodeTerminal) =>
+        unicodeTerminal ? ProgressMode.Spinner : ProgressMode.Lines;
 }

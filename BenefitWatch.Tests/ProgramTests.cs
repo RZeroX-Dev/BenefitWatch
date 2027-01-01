@@ -32,14 +32,10 @@ public class ProgramTests
     }
 
     [Theory]
-    [InlineData(true, false, true)]
-    [InlineData(true, true, false)]
-    [InlineData(false, false, false)]
-    [InlineData(false, true, false)]
-    public void The_spinner_is_only_used_on_a_live_terminal_and_not_with_verbose(bool unicodeTerminal, bool verbose, bool expectSpinner)
+    [InlineData(true, ProgressMode.Spinner)]
+    [InlineData(false, ProgressMode.Lines)]
+    public void The_spinner_is_only_used_on_a_live_terminal(bool unicodeTerminal, object expected)
     {
-        var expected = expectSpinner ? ProgressMode.Spinner : ProgressMode.Lines;
-
-        Assert.Equal(expected, BenefitWatch.Program.ChooseProgressMode(unicodeTerminal, verbose));
+        Assert.Equal((ProgressMode)expected, BenefitWatch.Program.ChooseProgressMode(unicodeTerminal));
     }
 }

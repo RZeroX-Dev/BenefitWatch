@@ -404,15 +404,33 @@ public class MyMsdClientTests
         await client.LoginAsync("123456789", "1997-03-20", "654321", NoCancel);
 
         Assert.Contains(logger.Entries, entry => entry.Level == LogLevel.Information && entry.Message.StartsWith("POST /session/login/pin -> 200 in ", StringComparison.Ordinal));
-        Assert.Contains(logger.Entries, entry => entry.Level == LogLevel.Debug && entry.Message.StartsWith("POST /session/login/pin returned ", StringComparison.Ordinal));
         Assert.Contains(logger.Entries, entry => entry.Level == LogLevel.Information && entry.Message == "Signed in.");
         Assert.All(logger.Entries, entry =>
         {
             Assert.DoesNotContain("654321", entry.Message, StringComparison.Ordinal);
             Assert.DoesNotContain("123456789", entry.Message, StringComparison.Ordinal);
             Assert.DoesNotContain("1997-03-20", entry.Message, StringComparison.Ordinal);
-            Assert.DoesNotContain("body-text", entry.Message, StringComparison.Ordinal);
         });
+        Assert.All(
+            logger.Entries.Where(entry => entry.Level != LogLevel.Debug),
+            entry => Assert.DoesNotContain("body-text", entry.Message, StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task The_response_is_logged_at_debug_level_with_any_token_hidden()
+    {
+        var handler = new FakeHandler(_ => Reply(HttpStatusCode.OK, """{ "csrfToken": "abc123", "items": [ { "token": "def456", "name": "Jobseeker" } ] }"""));
+        var logger = new ListLogger<MyMsdClient>();
+        using var client = NewClient(handler, logger: logger);
+
+        var csrfToken = await client.GetCsrfTokenAsync(NoCancel);
+
+        Assert.Equal("abc123", csrfToken);
+        var entry = Assert.Single(logger.Entries, entry => entry.Message.StartsWith("GET /rest/session response: ", StringComparison.Ordinal));
+        Assert.Equal(LogLevel.Debug, entry.Level);
+        Assert.Contains("Jobseeker", entry.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain("abc123", entry.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain("def456", entry.Message, StringComparison.Ordinal);
     }
 
     [Fact]

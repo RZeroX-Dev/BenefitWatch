@@ -1,4 +1,4 @@
-using Serilog.Events;
+using BenefitWatch.Infrastructure;
 
 namespace BenefitWatch.Cli;
 
@@ -7,16 +7,13 @@ internal sealed class Options
     public bool Setup { get; private set; }
     public bool Reset { get; private set; }
     public bool Json { get; private set; }
-    public bool Verbose { get; private set; }
     public bool Plain { get; private set; }
     public bool Help { get; private set; }
 
-    private LogEventLevel? _requestedLogLevel;
+    /// <summary>How much is written to the log file.</summary>
+    public LogVerbosity LogLevel { get; private set; } = LogVerbosity.Information;
 
-    /// <summary>How much is written to the log file: --log-level if given, else Debug with --verbose, else Information.</summary>
-    public LogEventLevel LogLevel => _requestedLogLevel ?? (Verbose ? LogEventLevel.Debug : LogEventLevel.Information);
-
-    private const string LogLevelNames = "trace, debug, information, warning, error or fatal";
+    private const string LogLevelNames = "debug, information, warning or error";
 
     /// <summary>null = decide automatically (on Windows, pause at the end unless output is redirected; never on other systems).</summary>
     public bool? Pause { get; private set; }
@@ -29,10 +26,9 @@ internal sealed class Options
           --setup           Enter or change your details, then verify this device
           --reset           Forget the verified device and the saved snapshot (settings are kept)
           --json            Print the result as JSON on stdout (diagnostics stay on stderr)
-          --verbose         Also print raw server responses (contains personal data) and log
-                            at debug level
-          --log-level LEVEL How much to write to the log file: trace, debug, information
-                            (default), warning, error or fatal
+          --log-level LEVEL How much to write to the log file: debug, information (default),
+                            warning or error. debug includes raw server responses, which
+                            contain personal data
           --plain           No colour, boxes or spinner (also automatic when output is redirected
                             or TERM=dumb; NO_COLOR turns off colour only)
           --pause           Always wait for a key press before exiting
@@ -54,7 +50,6 @@ internal sealed class Options
                 case "--setup": parsed.Setup = true; break;
                 case "--reset": parsed.Reset = true; break;
                 case "--json": parsed.Json = true; break;
-                case "--verbose": parsed.Verbose = true; break;
                 case "--plain": parsed.Plain = true; break;
                 case "--pause": parsed.Pause = true; break;
                 case "--no-pause": parsed.Pause = false; break;
@@ -65,13 +60,13 @@ internal sealed class Options
                         return parsed;
                     }
 
-                    parsed._requestedLogLevel = ParseLogLevel(args[index]);
-                    if (parsed._requestedLogLevel is null)
+                    if (ParseLogLevel(args[index]) is not { } level)
                     {
                         error = $"Unknown log level: {args[index]}. Use {LogLevelNames}.";
                         return parsed;
                     }
 
+                    parsed.LogLevel = level;
                     break;
                 case "-h":
                 case "-?":
@@ -88,15 +83,12 @@ internal sealed class Options
         return parsed;
     }
 
-    /// <summary>Serilog calls the lowest level Verbose; on the command line it is "trace", as in Microsoft's logging.</summary>
-    private static LogEventLevel? ParseLogLevel(string name) => name.ToLowerInvariant() switch
+    private static LogVerbosity? ParseLogLevel(string name) => name.ToLowerInvariant() switch
     {
-        "trace" => LogEventLevel.Verbose,
-        "debug" => LogEventLevel.Debug,
-        "information" => LogEventLevel.Information,
-        "warning" => LogEventLevel.Warning,
-        "error" => LogEventLevel.Error,
-        "fatal" => LogEventLevel.Fatal,
+        "debug" => LogVerbosity.Debug,
+        "information" => LogVerbosity.Information,
+        "warning" => LogVerbosity.Warning,
+        "error" => LogVerbosity.Error,
         _ => null,
     };
 }

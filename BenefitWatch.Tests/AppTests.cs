@@ -486,29 +486,7 @@ public sealed class AppTests : IDisposable
         Assert.Equal(ExitCodes.Error, exitCode);
         Assert.Contains("Unexpected error: surprise", console.Error);
         Assert.Contains($"Details were written to {_files.LogDir}", console.Error);
-    }
-
-    [Fact]
-    public async Task With_verbose_an_unexpected_error_shows_the_full_details()
-    {
-        using var console = new ConsoleCapture();
-        SaveSettings();
-        SaveDevice();
-        _site.Override = request =>
-        {
-            if (request.Path == "/session/login/pin")
-            {
-                throw new InvalidOperationException("surprise");
-            }
-
-            return null;
-        };
-
-        var exitCode = await RunAsync(["--verbose"]);
-
-        Assert.Equal(ExitCodes.Error, exitCode);
-        Assert.Contains("System.InvalidOperationException: surprise", console.Error);
-        Assert.DoesNotContain("Details were written to", console.Error);
+        Assert.DoesNotContain("System.InvalidOperationException", console.Error);
     }
 
     [Fact]

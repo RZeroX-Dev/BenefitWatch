@@ -59,8 +59,7 @@ Anything the service doesn't give is shown as `N/A`.
 | `--setup` | Enter or change your details, then verify this device |
 | `--reset` | Forget the verified device and the saved snapshot (settings are kept) |
 | `--json` | Print `{ snapshot, changes }` as JSON on stdout. Prompts and messages go to stderr |
-| `--verbose` | Also print raw server responses (they contain personal data) and log at debug level |
-| `--log-level <level>` | How much to write to the log file: `trace`, `debug`, `information` (default), `warning`, `error` or `fatal` |
+| `--log-level <level>` | How much to write to the log file: `debug`, `information` (default), `warning` or `error`. `debug` includes raw server responses, which contain personal data |
 | `--plain` | No colour, boxes or spinner (also automatic when output is redirected) |
 | `--pause` / `--no-pause` | Force or suppress "Press any key to exit". On Windows it waits at the end by default (so a double-clicked window stays open), unless output is redirected. On Linux and macOS it never waits by default |
 
@@ -100,20 +99,18 @@ Each run writes to a daily log file in the `logs` folder inside the data folder 
 ```
 
 - It records key application events, errors with stack traces, the status and time of each request, device verification, when your settings and snapshot are saved or cleared, and a generic description of each change such as "Payment amount changed".
-- It never records your PIN, date of birth, client number, cookies, verification codes, CSRF token, response bodies, or the amounts, names and dates in the report.
+- At `information` level and above, it never records your PIN, date of birth, client number, cookies, verification codes, CSRF token, response bodies, or the amounts, names and dates in the report.
 - Normal runs log at Information level. Use `--log-level` to change that, for example `BenefitWatch --log-level debug`. Each level includes everything more serious than itself. It only changes the log file, not what is shown on screen.
 
   | Level | In the file | What it adds |
   |---|---|---|
-  | `trace` | `VRB` | Each request before it is sent, and waits between retries |
-  | `debug` | `DBG` | The system and options, what saved data was found, the size of each response and why an attempt failed |
+  | `debug` | `DBG` | What saved data was found, the raw server responses and why a request attempt failed |
   | `information` | `INF` | The normal record of a run, as above |
   | `warning` | `WRN` | Things that went wrong but were handled: retries, unreadable saved files, an expired or rejected verification |
-  | `error` | `ERR` | Why a run failed |
-  | `fatal` | `FTL` | Crashes only |
+  | `error` | `ERR` | Why a run failed, and crashes |
 
-- `--verbose` logs at `debug` unless `--log-level` says otherwise.
-- Logging is provided by Serilog through Microsoft.Extensions.Logging. Do not log PINs, dates of birth, client numbers, cookies, CSRF tokens, or raw response bodies.
+- A `debug` log holds the raw server responses, so it contains personal details such as your payments and appointments. Only use it when you need it, and do not share the file without checking it. What you send (such as your PIN and verification codes) and cookies are never written, and tokens in a response are replaced with `(hidden)`.
+- Logging is provided by Serilog through Microsoft.Extensions.Logging. Do not log PINs, dates of birth, client numbers, cookies, CSRF tokens, or, above `debug` level, raw response bodies.
 
 ## Where things are stored
 
@@ -157,7 +154,7 @@ Type the date of birth as day/month/year, the way you do on the MyMSD login page
 ## Things to know
 
 - The endpoints are undocumented (they are what the MyMSD website calls) and could change without notice. Check the MyMSD terms of use for automated access, and keep polling gentle. Repeated wrong PINs can lock the account.
-- The label for each benefit comes from the first of `benefitName`, `name`, `benefitType`, `type`, `description`, `displayName`, `title` that exists; otherwise it shows "Benefit 1", "Benefit 2". Run once with `--verbose` and add the right field name to `BenefitLabelKeys` in `SnapshotParser.cs` if needed.
+- The label for each benefit comes from the first of `benefitName`, `name`, `benefitType`, `type`, `description`, `displayName`, `title` that exists; otherwise it shows "Benefit 1", "Benefit 2". Run once with `--log-level debug`, find the response in the log file and add the right field name to `BenefitLabelKeys` in `SnapshotParser.cs` if needed.
 - Appointments use the `endDate` the service provides for the time range, and the location's address is shown on its own row. When no person is named for an appointment, "With" shows `N/A`.
 - Dates are always shown in New Zealand time and formatted for en-NZ, whatever the machine's own settings are. On Linux and macOS that relies on the system time zone data (`tzdata`) and the ICU library. Normal desktops and servers have both; a minimal container may need `tzdata` and `libicu` installed, otherwise times fall back to UTC and dates use a generic format.
 

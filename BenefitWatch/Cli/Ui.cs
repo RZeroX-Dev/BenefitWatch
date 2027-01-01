@@ -18,8 +18,6 @@ internal enum ProgressMode
 /// </summary>
 internal static class Ui
 {
-    public static bool VerboseEnabled { get; set; }
-
     public static ProgressMode Progress { get; set; } = ProgressMode.Lines;
 
     /// <summary>False when input is redirected or there is no console, so a prompt could never be answered.</summary>
@@ -57,16 +55,6 @@ internal static class Ui
     public static void Error(string message)
     {
         Err.WriteLine(new Seg($"{Err.Fail} ", ConsoleColor.Red), new Seg(message, ConsoleColor.Red));
-    }
-
-    /// <summary>Raw server responses. May contain personal data, so only shown with --verbose.</summary>
-    public static void Verbose(string title, string body)
-    {
-        if (VerboseEnabled)
-        {
-            Err.WriteLine(new Seg($"--- {title} ---"));
-            Err.WriteLine(new Seg(body));
-        }
     }
 
     // ---- Prompts --------------------------------------------------------------------------

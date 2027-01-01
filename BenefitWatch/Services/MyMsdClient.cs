@@ -1,4 +1,3 @@
-using BenefitWatch.Cli;
 using System.Diagnostics;
 using System.Net;
 using System.Text;
@@ -179,7 +178,6 @@ internal sealed class MyMsdClient : IDisposable
                 && (ex is HttpRequestException or TaskCanceledException))
             {
                 _logger.LogWarning(ex, "GET {Path} failed; retrying (attempt {Attempt} of {MaxAttempts}).", path, attempt + 1, MaxGetAttempts);
-                Ui.Verbose("Retrying", $"{path}: {ex.Message}");
                 await WaitBeforeRetryAsync(attempt, cancellationToken).ConfigureAwait(false);
             }
         }
@@ -238,7 +236,7 @@ internal sealed class MyMsdClient : IDisposable
             using var response = await _http.SendAsync(request, cancellationToken).ConfigureAwait(false);
             var responseBody = await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
 
-            // Only the method, path, status and timing are logged, never headers or bodies.
+            // Headers and what was sent are never logged. The response itself is only logged at debug level.
             if (_logger.IsEnabled(LogLevel.Information))
             {
                 _logger.LogInformation("{Method} {Path} -> {StatusCode} in {ElapsedMilliseconds} ms", request.Method, path, (int)response.StatusCode, stopwatch.ElapsedMilliseconds);
@@ -246,10 +244,9 @@ internal sealed class MyMsdClient : IDisposable
 
             if (_logger.IsEnabled(LogLevel.Debug))
             {
-                _logger.LogDebug("{Method} {Path} returned {Length} characters", request.Method, path, responseBody.Length);
+                _logger.LogDebug("{Method} {Path} response: {Body}", request.Method, path, HideTokens(responseBody));
             }
 
-            Ui.Verbose($"{request.Method} {path} -> {(int)response.StatusCode}", responseBody);
             return (response.StatusCode, responseBody);
         }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
@@ -261,6 +258,43 @@ internal sealed class MyMsdClient : IDisposable
 
             throw;
         }
+    }
+
+    /// <summary>The response as it goes into the log: a token could be used to act as you, so any in it are hidden.</summary>
+    private static string HideTokens(string responseBody)
+    {
+        var json = SafeJson.TryParse(responseBody);
+        return HideTokens(json) ? json!.ToJsonString() : responseBody;
+    }
+
+    /// <summary>Replaces the value of every property with "token" in its name. True if there was one.</summary>
+    private static bool HideTokens(JsonNode? node)
+    {
+        var hidden = false;
+        if (node is JsonObject jsonObject)
+        {
+            foreach (var name in jsonObject.Select(property => property.Key).ToList())
+            {
+                if (name.Contains("token", StringComparison.OrdinalIgnoreCase))
+                {
+                    jsonObject[name] = "(hidden)";
+                    hidden = true;
+                }
+                else
+                {
+                    hidden |= HideTokens(jsonObject[name]);
+                }
+            }
+        }
+        else if (node is JsonArray array)
+        {
+            foreach (var item in array)
+            {
+                hidden |= HideTokens(item);
+            }
+        }
+
+        return hidden;
     }
 
     private static string? ErrorCode(string responseBody) =>

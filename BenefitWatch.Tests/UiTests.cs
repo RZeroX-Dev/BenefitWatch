@@ -27,20 +27,6 @@ public class UiTests
     }
 
     [Fact]
-    public void Raw_responses_are_only_shown_with_verbose()
-    {
-        using var console = new ConsoleCapture();
-
-        Ui.Verbose("GET /rest/client -> 200", "raw body");
-        Assert.DoesNotContain("raw body", console.Error);
-
-        Ui.VerboseEnabled = true;
-        Ui.Verbose("GET /rest/client -> 200", "raw body");
-        Assert.Contains("--- GET /rest/client -> 200 ---", console.Error);
-        Assert.Contains("raw body", console.Error);
-    }
-
-    [Fact]
     public void Prompt_returns_what_was_typed_without_the_spaces_round_it()
     {
         using var console = new ConsoleCapture(input: "  typed  \n");
