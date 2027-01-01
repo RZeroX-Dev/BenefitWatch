@@ -59,7 +59,8 @@ Anything the service doesn't give is shown as `N/A`.
 | `--setup` | Enter or change your details, then verify this device |
 | `--reset` | Forget the verified device and the saved snapshot (settings are kept) |
 | `--json` | Print `{ snapshot, changes }` as JSON on stdout. Prompts and messages go to stderr |
-| `--verbose` | Also print raw server responses (they contain personal data) and write debug detail to the log |
+| `--verbose` | Also print raw server responses (they contain personal data) and log at debug level |
+| `--log-level <level>` | How much to write to the log file: `trace`, `debug`, `information` (default), `warning`, `error` or `fatal` |
 | `--plain` | No colour, boxes or spinner (also automatic when output is redirected) |
 | `--pause` / `--no-pause` | Force or suppress "Press any key to exit". On Windows it waits at the end by default (so a double-clicked window stays open), unless output is redirected. On Linux and macOS it never waits by default |
 
@@ -100,7 +101,18 @@ Each run writes to a daily log file in the `logs` folder inside the data folder 
 
 - It records key application events, errors with stack traces, the status and time of each request, device verification, when your settings and snapshot are saved or cleared, and a generic description of each change such as "Payment amount changed".
 - It never records your PIN, date of birth, client number, cookies, verification codes, CSRF token, response bodies, or the amounts, names and dates in the report.
-- Normal runs log at Information level. `--verbose` also logs Debug detail: why a request attempt failed, and the size of each response.
+- Normal runs log at Information level. Use `--log-level` to change that, for example `BenefitWatch --log-level debug`. Each level includes everything more serious than itself. It only changes the log file, not what is shown on screen.
+
+  | Level | In the file | What it adds |
+  |---|---|---|
+  | `trace` | `VRB` | Each request before it is sent, and waits between retries |
+  | `debug` | `DBG` | The system and options, what saved data was found, the size of each response and why an attempt failed |
+  | `information` | `INF` | The normal record of a run, as above |
+  | `warning` | `WRN` | Things that went wrong but were handled: retries, unreadable saved files, an expired or rejected verification |
+  | `error` | `ERR` | Why a run failed |
+  | `fatal` | `FTL` | Crashes only |
+
+- `--verbose` logs at `debug` unless `--log-level` says otherwise.
 - Logging is provided by Serilog through Microsoft.Extensions.Logging. Do not log PINs, dates of birth, client numbers, cookies, CSRF tokens, or raw response bodies.
 
 ## Where things are stored

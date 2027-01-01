@@ -1,5 +1,6 @@
 using BenefitWatch.Cli;
 using System.Text.Json;
+using Serilog;
 using BenefitWatch.Domain;
 using BenefitWatch.Infrastructure;
 
@@ -21,6 +22,7 @@ internal sealed class SnapshotStore(string path)
         }
         catch (JsonException)
         {
+            Log.Warning("The saved snapshot could not be read, so this run starts a new baseline.");
             Ui.Warn("The saved snapshot could not be read, so this run starts a new baseline and will not report any changes.");
             return null;
         }

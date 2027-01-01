@@ -1,5 +1,6 @@
 using BenefitWatch.Cli;
 using System.Text.Json;
+using Serilog;
 using BenefitWatch.Infrastructure;
 
 namespace BenefitWatch.Storage;
@@ -27,6 +28,7 @@ internal sealed class DeviceStore(string path)
         }
         catch (JsonException)
         {
+            Log.Warning("device.json could not be read, so this device will be verified again.");
             Ui.Warn("device.json could not be read, so this device will be verified again.");
             return null;
         }

@@ -1,6 +1,7 @@
 using System.Text.Json;
 using Microsoft.Extensions.Logging;
 using Serilog;
+using Serilog.Events;
 using BenefitWatch.Cli;
 using BenefitWatch.Domain;
 using BenefitWatch.Infrastructure;
@@ -99,7 +100,7 @@ internal sealed class App(
             {
                 Ui.Error(ex.ToString());
             }
-            else
+            else if (options.LogLevel <= LogEventLevel.Error)
             {
                 Ui.Status($"Details were written to {_files.LogDir}");
             }
@@ -124,6 +125,10 @@ internal sealed class App(
         }
 
         var settings = settingsStore.Load();
+        if (settings is not null)
+        {
+            Log.Debug("Loaded settings.");
+        }
 
         if (options.Setup || settings is null || !settings.IsComplete)
         {
@@ -220,6 +225,10 @@ internal sealed class App(
         Settings settings, string dateOfBirth, string pin, DeviceStore deviceStore, CancellationToken cancellationToken)
     {
         var deviceCookie = deviceStore.Load();
+        if (string.IsNullOrEmpty(deviceCookie))
+        {
+            Log.Debug("No saved device verification was found.");
+        }
 
         while (true)
         {
@@ -259,6 +268,7 @@ internal sealed class App(
                 }
                 else
                 {
+                    Log.Warning("MyMSD did not issue a device cookie.");
                     Ui.Warn("MyMSD did not issue a device cookie, so you will be asked for a code again next time.");
                 }
             }
@@ -278,7 +288,7 @@ internal sealed class App(
             }
             catch (DeviceNotVerifiedException) when (usedSavedCookie && Ui.CanPrompt)
             {
-                Log.Information("The saved device verification has expired.");
+                Log.Warning("The saved device verification has expired.");
                 Ui.Warn("The saved device verification has expired. Verifying again.");
                 deviceStore.Clear();
                 deviceCookie = null;
@@ -340,7 +350,7 @@ internal sealed class App(
             }
 
             wrongCodes++;
-            Log.Information("The verification code was not accepted.");
+            Log.Warning("The verification code was not accepted.");
             Ui.Warn($"That code was not accepted ({MaxCodeAttempts - wrongCodes} attempt(s) left).");
         }
 

@@ -1,4 +1,5 @@
 using System.Globalization;
+using Microsoft.Extensions.Logging;
 using Serilog;
 using Serilog.Core;
 using Serilog.Events;
@@ -10,7 +11,7 @@ internal static class LoggingConfiguration
     /// <summary>Each log file is capped at this size; a new file is started when it fills.</summary>
     public const long DefaultMaxFileSizeBytes = 10 * 1024 * 1024;
 
-    public static Logger CreateLogger(string directory, bool verbose, long maxFileSizeBytes = DefaultMaxFileSizeBytes)
+    public static Logger CreateLogger(string directory, LogEventLevel minimumLevel, long maxFileSizeBytes = DefaultMaxFileSizeBytes)
     {
         Directory.CreateDirectory(directory);
         if (!OperatingSystem.IsWindows())
@@ -19,7 +20,7 @@ internal static class LoggingConfiguration
         }
 
         return new LoggerConfiguration()
-            .MinimumLevel.Is(verbose ? LogEventLevel.Debug : LogEventLevel.Information)
+            .MinimumLevel.Is(minimumLevel)
             .Enrich.With<SourcePrefixEnricher>()
             .Enrich.With<UtcTimestampEnricher>()
             .WriteTo.File(
@@ -34,6 +35,11 @@ internal static class LoggingConfiguration
                 outputTemplate: "{Utc:yyyy-MM-ddTHH:mm:ss.fff}Z [{Level:u3}] {SourcePrefix:l}{Message:lj}{NewLine}{Exception}")
             .CreateLogger();
     }
+
+    /// <summary>Makes the factory for the <see cref="ILogger{T}"/> that classes use, writing through <paramref name="logger"/>.</summary>
+    public static ILoggerFactory CreateLoggerFactory(Serilog.ILogger logger) =>
+        // Let everything through here (the default drops Debug and Trace), so the Serilog level alone decides.
+        LoggerFactory.Create(builder => builder.SetMinimumLevel(LogLevel.Trace).AddSerilog(logger, dispose: false));
 }
 
 /// <summary>

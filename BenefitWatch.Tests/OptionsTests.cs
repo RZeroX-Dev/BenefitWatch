@@ -1,4 +1,5 @@
 using BenefitWatch.Cli;
+using Serilog.Events;
 using Xunit;
 
 namespace BenefitWatch.Tests;
@@ -76,6 +77,45 @@ public class OptionsTests
         Assert.Equal("Unknown option: --bogus", error);
         Assert.True(options.Json);
         Assert.False(options.Setup);
+    }
+
+    [Theory]
+    [InlineData("trace", LogEventLevel.Verbose)]
+    [InlineData("debug", LogEventLevel.Debug)]
+    [InlineData("information", LogEventLevel.Information)]
+    [InlineData("warning", LogEventLevel.Warning)]
+    [InlineData("error", LogEventLevel.Error)]
+    [InlineData("FATAL", LogEventLevel.Fatal)]
+    public void Log_level_takes_each_level_name(string name, LogEventLevel expected)
+    {
+        var options = Options.Parse(["--log-level", name, "--json"], out var error);
+
+        Assert.Null(error);
+        Assert.Equal(expected, options.LogLevel);
+        Assert.True(options.Json);
+        Assert.Contains("--log-level", Options.HelpText, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void The_log_level_is_information_unless_verbose_or_log_level_says_otherwise()
+    {
+        Assert.Equal(LogEventLevel.Information, Options.Parse([], out _).LogLevel);
+        Assert.Equal(LogEventLevel.Debug, Options.Parse(["--verbose"], out _).LogLevel);
+        Assert.Equal(LogEventLevel.Warning, Options.Parse(["--log-level", "warning", "--verbose"], out _).LogLevel);
+        Assert.Equal(LogEventLevel.Warning, Options.Parse(["--verbose", "--log-level", "warning"], out _).LogLevel);
+    }
+
+    [Theory]
+    [InlineData("--log-level")]
+    [InlineData("--log-level", "loud")]
+    [InlineData("--log-level", "3")]
+    [InlineData("--log-level", "--json")]
+    public void A_missing_or_unknown_log_level_is_an_error(params string[] args)
+    {
+        Options.Parse(args, out var error);
+
+        Assert.NotNull(error);
+        Assert.Contains("trace, debug, information, warning, error or fatal", error, StringComparison.Ordinal);
     }
 
     [Theory]

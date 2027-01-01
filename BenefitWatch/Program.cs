@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Runtime.InteropServices;
 using System.Text;
 using Microsoft.Extensions.Logging;
 using Serilog;
@@ -38,10 +39,21 @@ internal static class Program
             return ExitCodes.Ok;
         }
 
-        Log.Logger = LoggingConfiguration.CreateLogger(AppPaths.Files.LogDir, options.Verbose);
+        Log.Logger = LoggingConfiguration.CreateLogger(AppPaths.Files.LogDir, options.LogLevel);
+        AppDomain.CurrentDomain.UnhandledException += (_, e) =>
+        {
+            Log.Fatal(e.ExceptionObject as Exception, "BenefitWatch crashed.");
+            Log.CloseAndFlush();
+        };
 
-        using var loggerFactory = LoggerFactory.Create(builder => builder.AddSerilog(Log.Logger, dispose: false));
+        using var loggerFactory = LoggingConfiguration.CreateLoggerFactory(Log.Logger);
         Log.Information("Starting BenefitWatch {Version}.", AppInfo.Version);
+        Log.Debug("Running on {OperatingSystem} with {Runtime}.", RuntimeInformation.OSDescription, RuntimeInformation.FrameworkDescription);
+        if (args.Length > 0)
+        {
+            // Only reached when every argument was recognised, so these are option names and levels.
+            Log.Debug("Options: {Options}", string.Join(' ', args));
+        }
 
         var stopwatch = Stopwatch.StartNew();
 
