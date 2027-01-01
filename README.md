@@ -59,7 +59,7 @@ Anything the service doesn't give is shown as `N/A`.
 | `--setup` | Enter or change your details, then verify this device |
 | `--reset` | Forget the verified device and the saved snapshot (settings are kept) |
 | `--json` | Print `{ snapshot, changes }` as JSON on stdout. Prompts and messages go to stderr |
-| `--log-level <level>` | How much to write to the log file: `debug`, `information` (default), `warning` or `error`. `debug` includes raw server responses, which contain personal data |
+| `--log-level <level>` | Log level for this run: `debug`, `information`, `warning` or `error`. Without it `logLevel` in `settings.json` is used. `debug` includes raw server responses, which contain personal data |
 | `--plain` | No colour, boxes or spinner (also automatic when output is redirected) |
 | `--pause` / `--no-pause` | Force or suppress "Press any key to exit". On Windows it waits at the end by default (so a double-clicked window stays open), unless output is redirected. On Linux and macOS it never waits by default |
 
@@ -100,7 +100,7 @@ Each run writes to a daily log file in the `logs` folder inside the data folder 
 
 - It records key application events, errors with stack traces, the status and time of each request, device verification, when your settings and snapshot are saved or cleared, and a generic description of each change such as "Payment amount changed".
 - At `information` level and above, it never records your PIN, date of birth, client number, cookies, verification codes, CSRF token, response bodies, or the amounts, names and dates in the report.
-- Normal runs log at Information level. Use `--log-level` to change that, for example `BenefitWatch --log-level debug`. Each level includes everything more serious than itself. It only changes the log file, not what is shown on screen.
+- Normal runs log at Information level. To change it for every run, set `logLevel` in `settings.json`. To change it for one run, use `--log-level`, for example `BenefitWatch --log-level debug`. Each level includes everything more serious than itself. It only changes the log file, not what is shown on screen.
 
   | Level | In the file | What it adds |
   |---|---|---|
@@ -143,7 +143,8 @@ If you ever think the files were exposed, change your PIN on MyMSD, then run `Be
   "clientNumber": "121212121",
   "dateOfBirth": "20/03/1997",
   "pin": "1234",
-  "rememberPin": true
+  "rememberPin": true,
+  "logLevel": "Information"
 }
 ```
 

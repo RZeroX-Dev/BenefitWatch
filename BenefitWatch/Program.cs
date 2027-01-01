@@ -39,7 +39,10 @@ internal static class Program
         }
 
         Log.Logger = LoggingConfiguration.CreateLogger(AppPaths.Files.LogDir);
-        LoggingConfiguration.Apply(options.LogLevel);
+        if (options.LogLevel is { } logLevel)
+        {
+            LoggingConfiguration.Apply(logLevel);
+        }
 
         AppDomain.CurrentDomain.UnhandledException += (_, e) =>
             Log.Fatal(e.ExceptionObject as Exception, "Unhandled exception");

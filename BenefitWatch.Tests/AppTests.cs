@@ -6,6 +6,7 @@ using BenefitWatch.Domain;
 using BenefitWatch.Infrastructure;
 using BenefitWatch.Services;
 using BenefitWatch.Storage;
+using Serilog.Events;
 using Xunit;
 
 namespace BenefitWatch.Tests;
@@ -386,6 +387,32 @@ public sealed class AppTests : IDisposable
         Assert.Contains("222222222", File.ReadAllText(_files.Settings), StringComparison.Ordinal);
         Assert.Equal("issued-cookie", new DeviceStore(_files.Device).Load());
         Assert.DoesNotContain("What changed", console.Out); // the old snapshot was for someone else
+    }
+
+    [Theory]
+    [InlineData("", LogEventLevel.Warning)]
+    [InlineData("debug", LogEventLevel.Debug)]
+    public async Task The_saved_log_level_is_used_unless_log_level_is_given(string option, LogEventLevel expected)
+    {
+        using var console = new ConsoleCapture();
+        SaveSettings();
+        var store = new SettingsStore(_files.Settings);
+        var settings = store.Load()!;
+        settings.LogLevel = LogVerbosity.Warning;
+        store.Save(settings);
+        SaveDevice();
+        var before = LoggingConfiguration.LevelSwitch.MinimumLevel;
+        try
+        {
+            await RunAsync(option.Length == 0 ? [] : ["--log-level", option]);
+
+            Assert.Equal(expected, LoggingConfiguration.LevelSwitch.MinimumLevel);
+            Assert.Contains("\"logLevel\": \"Warning\"", File.ReadAllText(_files.Settings), StringComparison.Ordinal);
+        }
+        finally
+        {
+            LoggingConfiguration.LevelSwitch.MinimumLevel = before;
+        }
     }
 
     // ---- Things going wrong -------------------------------------------------------------------

@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Text.Json.Serialization;
 using Serilog;
 using Serilog.Core;
 using Serilog.Events;
@@ -6,6 +7,7 @@ using Serilog.Events;
 namespace BenefitWatch.Infrastructure;
 
 /// <summary>The levels that can be chosen. Trace and Fatal are used by the code but are not choices.</summary>
+[JsonConverter(typeof(JsonStringEnumConverter<LogVerbosity>))]
 internal enum LogVerbosity
 {
     Debug,

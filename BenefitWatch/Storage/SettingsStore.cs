@@ -48,6 +48,7 @@ internal sealed class SettingsStore(string path)
             DateOfBirth = settings.DateOfBirth,
             Pin = settings.RememberPin ? settings.Pin : "",
             RememberPin = settings.RememberPin,
+            LogLevel = settings.LogLevel,
         };
 
         AtomicFile.WriteAllText(path, JsonSerializer.Serialize(toWrite, JsonOptions.Pretty));

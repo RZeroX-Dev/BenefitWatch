@@ -9,6 +9,7 @@ using Xunit;
 
 namespace BenefitWatch.Tests;
 
+[Collection("Console")] // one test changes the shared level switch, as app runs do
 public sealed class LoggingConfigurationTests : IDisposable
 {
     private readonly string _directory = Path.Combine(Path.GetTempPath(), $"benefitwatch-serilog-tests-{Guid.NewGuid():N}");

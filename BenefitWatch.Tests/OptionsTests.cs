@@ -93,8 +93,8 @@ public class OptionsTests
     }
 
     [Fact]
-    public void The_log_level_is_information_by_default() =>
-        Assert.Equal(LogVerbosity.Information, Options.Parse([], out _).LogLevel);
+    public void Without_log_level_the_saved_setting_is_used() =>
+        Assert.Null(Options.Parse([], out _).LogLevel);
 
     [Fact]
     public void Verbose_is_no_longer_an_option()

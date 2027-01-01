@@ -1,5 +1,6 @@
 using System.Text.Json.Serialization;
 using BenefitWatch.Domain;
+using BenefitWatch.Infrastructure;
 
 namespace BenefitWatch.Storage;
 
@@ -18,6 +19,9 @@ internal sealed class Settings
     /// true: the PIN is saved so you aren't asked for it each run.
     /// </summary>
     public bool RememberPin { get; set; } = false;
+
+    /// <summary>How much is written to the log file. --log-level overrides it for one run.</summary>
+    public LogVerbosity LogLevel { get; set; } = LogVerbosity.Information;
 
     [JsonIgnore]
     public bool IsComplete =>

@@ -10,8 +10,8 @@ internal sealed class Options
     public bool Plain { get; private set; }
     public bool Help { get; private set; }
 
-    /// <summary>How much is written to the log file.</summary>
-    public LogVerbosity LogLevel { get; private set; } = LogVerbosity.Information;
+    /// <summary>The level from --log-level, or null to use the saved setting.</summary>
+    public LogVerbosity? LogLevel { get; private set; }
 
     private const string LogLevelNames = "debug, information, warning or error";
 
@@ -26,9 +26,9 @@ internal sealed class Options
           --setup           Enter or change your details, then verify this device
           --reset           Forget the verified device and the saved snapshot (settings are kept)
           --json            Print the result as JSON on stdout (diagnostics stay on stderr)
-          --log-level LEVEL How much to write to the log file: debug, information (default),
-                            warning or error. debug includes raw server responses, which
-                            contain personal data
+          --log-level LEVEL Log level for this run: debug, information, warning or error.
+                            Without it, logLevel in settings.json is used (default information).
+                            debug includes raw server responses, which contain personal data
           --plain           No colour, boxes or spinner (also automatic when output is redirected
                             or TERM=dumb; NO_COLOR turns off colour only)
           --pause           Always wait for a key press before exiting

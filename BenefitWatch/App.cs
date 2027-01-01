@@ -117,6 +117,7 @@ internal sealed class App(
         }
 
         var settings = settingsStore.Load();
+        LoggingConfiguration.Apply(options.LogLevel ?? settings?.LogLevel ?? LogVerbosity.Information);
         if (settings is not null)
         {
             Log.Debug("Loaded settings.");
