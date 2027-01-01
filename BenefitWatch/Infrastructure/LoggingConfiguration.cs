@@ -6,14 +6,16 @@ using Serilog.Events;
 
 namespace BenefitWatch.Infrastructure;
 
-/// <summary>The levels that can be chosen. Fatal is used for crashes but is not a choice.</summary>
+/// <summary>The levels that can be chosen. Serilog calls Trace "Verbose".</summary>
 [JsonConverter(typeof(JsonStringEnumConverter<LogVerbosity>))]
 internal enum LogVerbosity
 {
+    Trace,
     Debug,
     Information,
     Warning,
     Error,
+    Fatal,
 }
 
 internal static class LoggingConfiguration
@@ -27,9 +29,11 @@ internal static class LoggingConfiguration
     public static void Apply(LogVerbosity verbosity) =>
         LevelSwitch.MinimumLevel = verbosity switch
         {
+            LogVerbosity.Trace => LogEventLevel.Verbose,
             LogVerbosity.Debug => LogEventLevel.Debug,
             LogVerbosity.Warning => LogEventLevel.Warning,
             LogVerbosity.Error => LogEventLevel.Error,
+            LogVerbosity.Fatal => LogEventLevel.Fatal,
             _ => LogEventLevel.Information,
         };
 

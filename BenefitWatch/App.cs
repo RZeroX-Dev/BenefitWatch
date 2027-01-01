@@ -1,6 +1,7 @@
 using System.Text.Json;
 using Microsoft.Extensions.Logging;
 using Serilog;
+using Serilog.Events;
 using BenefitWatch.Cli;
 using BenefitWatch.Domain;
 using BenefitWatch.Infrastructure;
@@ -95,7 +96,10 @@ internal sealed class App(
         {
             Ui.Error($"Unexpected error: {ex.Message}");
             Log.Error(ex, "Unexpected application error.");
-            Ui.Status($"Details were written to {_files.LogDir}");
+            if (LoggingConfiguration.LevelSwitch.MinimumLevel <= LogEventLevel.Error)
+            {
+                Ui.Status($"Details were written to {_files.LogDir}");
+            }
 
             return ExitCodes.Error;
         }

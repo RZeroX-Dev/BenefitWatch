@@ -25,10 +25,12 @@ public sealed class LoggingConfigurationTests : IDisposable
     private static LoggingLevelSwitch Switch(LogEventLevel level = LogEventLevel.Information) => new(level);
 
     [Theory]
+    [InlineData("Trace", LogEventLevel.Verbose)]
     [InlineData("Debug", LogEventLevel.Debug)]
     [InlineData("Information", LogEventLevel.Information)]
     [InlineData("Warning", LogEventLevel.Warning)]
     [InlineData("Error", LogEventLevel.Error)]
+    [InlineData("Fatal", LogEventLevel.Fatal)]
     public void Applying_a_level_moves_the_switch(string verbosity, LogEventLevel expected)
     {
         var before = LoggingConfiguration.LevelSwitch.MinimumLevel;
@@ -107,10 +109,12 @@ public sealed class LoggingConfigurationTests : IDisposable
     }
 
     [Theory]
+    [InlineData(LogEventLevel.Verbose)]
     [InlineData(LogEventLevel.Debug)]
     [InlineData(LogEventLevel.Information)]
     [InlineData(LogEventLevel.Warning)]
     [InlineData(LogEventLevel.Error)]
+    [InlineData(LogEventLevel.Fatal)]
     public void Only_events_at_the_chosen_level_or_above_are_written(LogEventLevel minimumLevel)
     {
         using var logger = LoggingConfiguration.CreateLogger(_directory, Switch(minimumLevel));

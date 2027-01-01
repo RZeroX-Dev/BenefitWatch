@@ -59,7 +59,7 @@ Anything the service doesn't give is shown as `N/A`.
 | `--setup` | Enter or change your details, then verify this device |
 | `--reset` | Forget the verified device and the saved snapshot (settings are kept) |
 | `--json` | Print `{ snapshot, changes }` as JSON on stdout. Prompts and messages go to stderr |
-| `--log-level <level>` | Log level for this run: `debug`, `information`, `warning` or `error`. Without it `logLevel` in `settings.json` is used. `debug` includes raw server responses, which contain personal data |
+| `--log-level <level>` | Log level for this run: `trace`, `debug`, `information`, `warning`, `error` or `fatal`. Without it `logLevel` in `settings.json` is used. `trace` and `debug` include raw server responses, which contain personal data |
 | `--plain` | No colour, boxes or spinner (also automatic when output is redirected) |
 | `--pause` / `--no-pause` | Force or suppress "Press any key to exit". On Windows it waits at the end by default (so a double-clicked window stays open), unless output is redirected. On Linux and macOS it never waits by default |
 
@@ -104,12 +104,14 @@ Each run writes to a daily log file in the `logs` folder inside the data folder 
 
   | Level | In the file | What it adds |
   |---|---|---|
+  | `trace` | `VRB` | Each request before it is sent, and waits between retries |
   | `debug` | `DBG` | What saved data was found, the raw server responses and why a request attempt failed |
   | `information` | `INF` | The normal record of a run, as above |
   | `warning` | `WRN` | Things that went wrong but were handled: retries, unreadable saved files, an expired or rejected verification |
-  | `error` | `ERR` | Why a run failed, and crashes |
+  | `error` | `ERR` | Why a run failed |
+  | `fatal` | `FTL` | Crashes only |
 
-- A `debug` log holds the raw server responses, so it contains personal details such as your payments and appointments. Only use it when you need it, and do not share the file without checking it. What you send (such as your PIN and verification codes) and cookies are never written, and tokens in a response are replaced with `(hidden)`.
+- A `trace` or `debug` log holds the raw server responses, so it contains personal details such as your payments and appointments. Only use it when you need it, and do not share the file without checking it. What you send (such as your PIN and verification codes) and cookies are never written, and tokens in a response are replaced with `(hidden)`.
 - Logging is provided by Serilog through Microsoft.Extensions.Logging. Do not log PINs, dates of birth, client numbers, cookies, CSRF tokens, or, above `debug` level, raw response bodies.
 
 ## Where things are stored

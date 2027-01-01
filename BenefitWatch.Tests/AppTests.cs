@@ -415,6 +415,36 @@ public sealed class AppTests : IDisposable
         }
     }
 
+    [Fact]
+    public async Task An_unexpected_error_does_not_point_to_the_log_when_errors_are_not_logged()
+    {
+        using var console = new ConsoleCapture();
+        SaveSettings();
+        SaveDevice();
+        _site.Override = request =>
+        {
+            if (request.Path == "/session/login/pin")
+            {
+                throw new InvalidOperationException("surprise");
+            }
+
+            return null;
+        };
+        var before = LoggingConfiguration.LevelSwitch.MinimumLevel;
+        try
+        {
+            var exitCode = await RunAsync(["--log-level", "fatal"]);
+
+            Assert.Equal(ExitCodes.Error, exitCode);
+            Assert.Contains("Unexpected error: surprise", console.Error);
+            Assert.DoesNotContain("Details were written to", console.Error);
+        }
+        finally
+        {
+            LoggingConfiguration.LevelSwitch.MinimumLevel = before;
+        }
+    }
+
     // ---- Things going wrong -------------------------------------------------------------------
 
     [Fact]

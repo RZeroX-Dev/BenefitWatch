@@ -13,7 +13,7 @@ internal sealed class Options
     /// <summary>The level from --log-level, or null to use the saved setting.</summary>
     public LogVerbosity? LogLevel { get; private set; }
 
-    private const string LogLevelNames = "debug, information, warning or error";
+    private const string LogLevelNames = "trace, debug, information, warning, error or fatal";
 
     /// <summary>null = decide automatically (on Windows, pause at the end unless output is redirected; never on other systems).</summary>
     public bool? Pause { get; private set; }
@@ -26,9 +26,10 @@ internal sealed class Options
           --setup           Enter or change your details, then verify this device
           --reset           Forget the verified device and the saved snapshot (settings are kept)
           --json            Print the result as JSON on stdout (diagnostics stay on stderr)
-          --log-level LEVEL Log level for this run: debug, information, warning or error.
-                            Without it, logLevel in settings.json is used (default information).
-                            debug includes raw server responses, which contain personal data
+          --log-level LEVEL Log level for this run: trace, debug, information, warning,
+                            error or fatal. Without it, logLevel in settings.json is used
+                            (default information). trace and debug include raw server
+                            responses, which contain personal data
           --plain           No colour, boxes or spinner (also automatic when output is redirected
                             or TERM=dumb; NO_COLOR turns off colour only)
           --pause           Always wait for a key press before exiting
@@ -85,10 +86,12 @@ internal sealed class Options
 
     private static LogVerbosity? ParseLogLevel(string name) => name.ToLowerInvariant() switch
     {
+        "trace" => LogVerbosity.Trace,
         "debug" => LogVerbosity.Debug,
         "information" => LogVerbosity.Information,
         "warning" => LogVerbosity.Warning,
         "error" => LogVerbosity.Error,
+        "fatal" => LogVerbosity.Fatal,
         _ => null,
     };
 }

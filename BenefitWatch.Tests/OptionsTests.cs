@@ -78,10 +78,12 @@ public class OptionsTests
     }
 
     [Theory]
+    [InlineData("trace", "Trace")]
     [InlineData("debug", "Debug")]
     [InlineData("information", "Information")]
     [InlineData("warning", "Warning")]
     [InlineData("ERROR", "Error")]
+    [InlineData("fatal", "Fatal")]
     public void Log_level_takes_each_level_name(string name, string expected)
     {
         var options = Options.Parse(["--log-level", name, "--json"], out var error);
@@ -107,8 +109,6 @@ public class OptionsTests
     [Theory]
     [InlineData("--log-level")]
     [InlineData("--log-level", "loud")]
-    [InlineData("--log-level", "trace")]
-    [InlineData("--log-level", "fatal")]
     [InlineData("--log-level", "3")]
     [InlineData("--log-level", "--json")]
     public void A_missing_or_unknown_log_level_is_an_error(params string[] args)
@@ -116,7 +116,7 @@ public class OptionsTests
         Options.Parse(args, out var error);
 
         Assert.NotNull(error);
-        Assert.Contains("debug, information, warning or error", error, StringComparison.Ordinal);
+        Assert.Contains("trace, debug, information, warning, error or fatal", error, StringComparison.Ordinal);
     }
 
     [Theory]
