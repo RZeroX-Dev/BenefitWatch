@@ -167,7 +167,7 @@ internal sealed class MyMsdClient : IDisposable
                 if ((int)result.Status >= 500 && attempt < MaxGetAttempts)
                 {
                     _logger.LogWarning("GET {Path} returned HTTP {StatusCode}; retrying (attempt {Attempt} of {MaxAttempts}).", path, (int)result.Status, attempt + 1, MaxGetAttempts);
-                    await WaitBeforeRetryAsync(attempt, cancellationToken).ConfigureAwait(false);
+                    await _delay(TimeSpan.FromSeconds(attempt * 2), cancellationToken).ConfigureAwait(false);
                     continue;
                 }
 
@@ -178,20 +178,9 @@ internal sealed class MyMsdClient : IDisposable
                 && (ex is HttpRequestException or TaskCanceledException))
             {
                 _logger.LogWarning(ex, "GET {Path} failed; retrying (attempt {Attempt} of {MaxAttempts}).", path, attempt + 1, MaxGetAttempts);
-                await WaitBeforeRetryAsync(attempt, cancellationToken).ConfigureAwait(false);
+                await _delay(TimeSpan.FromSeconds(attempt * 2), cancellationToken).ConfigureAwait(false);
             }
         }
-    }
-
-    private Task WaitBeforeRetryAsync(int attempt, CancellationToken cancellationToken)
-    {
-        var wait = TimeSpan.FromSeconds(attempt * 2);
-        if (_logger.IsEnabled(LogLevel.Trace))
-        {
-            _logger.LogTrace("Waiting {Seconds} s before trying again.", wait.TotalSeconds);
-        }
-
-        return _delay(wait, cancellationToken);
     }
 
     /// <summary>
@@ -226,11 +215,6 @@ internal sealed class MyMsdClient : IDisposable
     {
         var path = request.RequestUri!.AbsolutePath;
         var stopwatch = Stopwatch.StartNew();
-        if (_logger.IsEnabled(LogLevel.Trace))
-        {
-            _logger.LogTrace("Sending {Method} {Path}", request.Method, path);
-        }
-
         try
         {
             using var response = await _http.SendAsync(request, cancellationToken).ConfigureAwait(false);

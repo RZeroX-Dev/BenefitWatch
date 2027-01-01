@@ -6,7 +6,7 @@ using Serilog.Events;
 
 namespace BenefitWatch.Infrastructure;
 
-/// <summary>The levels that can be chosen. Trace and Fatal are used by the code but are not choices.</summary>
+/// <summary>The levels that can be chosen. Fatal is used for crashes but is not a choice.</summary>
 [JsonConverter(typeof(JsonStringEnumConverter<LogVerbosity>))]
 internal enum LogVerbosity
 {
