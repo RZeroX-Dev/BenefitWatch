@@ -63,6 +63,11 @@ internal sealed class MyMsdClient : IDisposable
                 BaseUri,
                 new Cookie("verifiedDeviceCookie", verifiedDeviceCookie, "/", BaseUri.Host) { Secure = true, HttpOnly = true });
         }
+
+        if (_logger.IsEnabled(LogLevel.Trace))
+        {
+            _logger.LogTrace("New session. Saved device cookie: {HasDeviceCookie}.", !string.IsNullOrEmpty(verifiedDeviceCookie));
+        }
     }
 
     /// <summary>The device cookie as the server currently has it (it may be issued or rotated during a run).</summary>
@@ -97,7 +102,13 @@ internal sealed class MyMsdClient : IDisposable
         using var request = Build(HttpMethod.Get, "/rest/session", null, browserStyle: true);
         var (status, responseBody) = await SendAsync(request, cancellationToken).ConfigureAwait(false);
         EnsureSuccess("Session lookup", status, responseBody);
-        return SafeJson.AsString(SafeJson.Property(SafeJson.TryParse(responseBody), "csrfToken"));
+        var csrfToken = SafeJson.AsString(SafeJson.Property(SafeJson.TryParse(responseBody), "csrfToken"));
+        if (csrfToken is null)
+        {
+            _logger.LogDebug("The session response had no CSRF token.");
+        }
+
+        return csrfToken;
     }
 
     /// <summary>Asks MyMSD to send a verification code. Returns the token to pass back with the code.</summary>
@@ -240,6 +251,11 @@ internal sealed class MyMsdClient : IDisposable
             if (_logger.IsEnabled(LogLevel.Information))
             {
                 _logger.LogInformation("{Method} {Path} -> {StatusCode} in {ElapsedMilliseconds} ms", request.Method, path, (int)response.StatusCode, stopwatch.ElapsedMilliseconds);
+            }
+
+            if (_logger.IsEnabled(LogLevel.Trace))
+            {
+                _logger.LogTrace("{Method} {Path} returned {Length} characters.", request.Method, path, responseBody.Length);
             }
 
             if (_logger.IsEnabled(LogLevel.Debug))

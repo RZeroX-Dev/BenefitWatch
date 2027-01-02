@@ -1,7 +1,7 @@
+using System.Runtime.InteropServices;
 using System.Text.Json;
 using Microsoft.Extensions.Logging;
 using Serilog;
-using Serilog.Events;
 using BenefitWatch.Cli;
 using BenefitWatch.Domain;
 using BenefitWatch.Infrastructure;
@@ -52,19 +52,19 @@ internal sealed class App(
         }
         catch (ConfigException ex)
         {
-            Log.Warning(ex, "Configuration problem.");
+            Log.Error(ex, "Configuration problem.");
             Ui.Error(ex.Message);
             return ExitCodes.Config;
         }
         catch (MyMsdAuthException ex)
         {
-            Log.Warning(ex, "MyMSD authentication failed.");
+            Log.Error(ex, "MyMSD authentication failed.");
             Ui.Error(ex.Message);
             return ExitCodes.AuthFailed;
         }
         catch (DeviceNotVerifiedException ex)
         {
-            Log.Warning(ex, "Device verification is required.");
+            Log.Error(ex, "Device verification is required.");
             Ui.Error(ex.Message);
             return ExitCodes.VerificationRequired;
         }
@@ -95,11 +95,8 @@ internal sealed class App(
         catch (Exception ex)
         {
             Ui.Error($"Unexpected error: {ex.Message}");
-            Log.Error(ex, "Unexpected application error.");
-            if (LoggingConfiguration.LevelSwitch.MinimumLevel <= LogEventLevel.Error)
-            {
-                Ui.Status($"Details were written to {_files.LogDir}");
-            }
+            Log.Fatal(ex, "Unexpected application error.");
+            Ui.Status($"Details were written to {_files.LogDir}");
 
             return ExitCodes.Error;
         }
@@ -122,20 +119,29 @@ internal sealed class App(
 
         var settings = settingsStore.Load();
         LoggingConfiguration.Apply(options.LogLevel ?? settings?.LogLevel ?? LogVerbosity.Information);
-        if (settings is not null)
+        Log.Debug("Running on {OperatingSystem:l} with {Runtime:l}.", RuntimeInformation.OSDescription, RuntimeInformation.FrameworkDescription);
+        Log.Debug("Log level {LogLevel}. Setup: {Setup}, JSON: {Json}, plain: {Plain}.", LoggingConfiguration.LevelSwitch.MinimumLevel, options.Setup, options.Json, options.Plain);
+        Log.Verbose("Data folder: {Folder:l}", Path.GetDirectoryName(_files.Settings));
+        if (settings is null)
         {
-            Log.Debug("Loaded settings.");
+            Log.Debug("No settings were found.");
+        }
+        else
+        {
+            Log.Debug("Loaded settings. Remember PIN: {RememberPin}.", settings.RememberPin);
         }
 
         if (options.Setup || settings is null || !settings.IsComplete)
         {
             if (!Ui.CanPrompt)
             {
+                Log.Error("Setup is needed, but there is no terminal to ask in.");
                 Ui.Error("BenefitWatch is not set up yet, or a setting is missing or invalid. Run `BenefitWatch --setup` in a terminal first.");
                 return ExitCodes.Config;
             }
 
             var previousClientNumber = settings?.ClientNumber ?? "";
+            Log.Debug("Starting setup.");
             settings = Wizard.Run(settings ?? new Settings());
             settingsStore.Save(settings);
             Log.Information("Saved settings.");
@@ -163,10 +169,12 @@ internal sealed class App(
         {
             if (!Ui.CanPrompt)
             {
+                Log.Error("The PIN is not saved, and there is no terminal to ask in.");
                 Ui.Error("Your PIN isn't saved and BenefitWatch can't ask for it here. Run BenefitWatch in a terminal, or run `BenefitWatch --setup` to save your PIN.");
                 return ExitCodes.Config;
             }
 
+            Log.Verbose("Asking for the PIN.");
             pin = Ui.ReadSecret("PIN");
             if (pin.Length == 0)
             {
@@ -185,6 +193,7 @@ internal sealed class App(
         }
         else
         {
+            Log.Verbose("Compared with the snapshot taken at {TakenAt:O}.", previousSnapshot.TakenAt);
             Log.Information("{ChangeCount} change(s) since the last run.", changes.Count);
             foreach (var change in changes)
             {
@@ -203,6 +212,7 @@ internal sealed class App(
 
     private void Output(Snapshot snapshot, IReadOnlyList<Change> changes)
     {
+        Log.Verbose("Writing the results as {Format:l}.", options.Json ? "JSON" : "a report");
         if (options.Json)
         {
             Console.Out.WriteLine(JsonSerializer.Serialize(new { snapshot, changes }, JsonOptions.Pretty));
@@ -225,6 +235,10 @@ internal sealed class App(
         if (string.IsNullOrEmpty(deviceCookie))
         {
             Log.Debug("No saved device verification was found.");
+        }
+        else
+        {
+            Log.Verbose("A saved device verification was found.");
         }
 
         while (true)
@@ -262,6 +276,7 @@ internal sealed class App(
                 {
                     deviceStore.Save(issuedCookie);
                     deviceCookie = issuedCookie;
+                    Log.Information("Saved the device verification.");
                 }
                 else
                 {
@@ -278,6 +293,7 @@ internal sealed class App(
                 var latestCookie = client.VerifiedDeviceCookie;
                 if (!string.IsNullOrEmpty(latestCookie) && latestCookie != deviceCookie)
                 {
+                    Log.Debug("MyMSD changed the device cookie.");
                     deviceStore.Save(latestCookie);
                 }
 
@@ -327,6 +343,7 @@ internal sealed class App(
             {
                 if (resends >= MaxResends)
                 {
+                    Log.Debug("The limit for new codes was reached.");
                     Ui.Warn($"You have already asked for a new code {MaxResends} times. Enter the latest code or press Enter to cancel.");
                     continue;
                 }

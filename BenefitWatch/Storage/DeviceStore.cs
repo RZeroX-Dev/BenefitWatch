@@ -18,17 +18,19 @@ internal sealed class DeviceStore(string path)
     {
         if (!File.Exists(path))
         {
+            Log.Verbose("There is no device.json.");
             return null;
         }
 
         try
         {
+            Log.Verbose("Reading device.json.");
             var record = JsonSerializer.Deserialize<DeviceRecord>(File.ReadAllText(path), JsonOptions.Pretty);
             return string.IsNullOrWhiteSpace(record?.VerifiedDeviceCookie) ? null : record.VerifiedDeviceCookie;
         }
-        catch (JsonException)
+        catch (JsonException ex)
         {
-            Log.Warning("device.json could not be read, so this device will be verified again.");
+            Log.Warning(ex, "device.json could not be read, so this device will be verified again.");
             Ui.Warn("device.json could not be read, so this device will be verified again.");
             return null;
         }
@@ -42,6 +44,7 @@ internal sealed class DeviceStore(string path)
         if (File.Exists(path))
         {
             File.Delete(path);
+            Log.Verbose("Deleted device.json.");
         }
     }
 }

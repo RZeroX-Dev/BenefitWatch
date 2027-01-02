@@ -104,12 +104,12 @@ Each run writes to a daily log file in the `logs` folder inside the data folder 
 
   | Level | In the file | What it adds |
   |---|---|---|
-  | `trace` | `VRB` | Each request before it is sent, and waits between retries |
-  | `debug` | `DBG` | What saved data was found, the raw server responses and why a request attempt failed |
+  | `trace` | `VRB` | Each step: requests before they are sent, response sizes, waits between retries, and files read, written or deleted |
+  | `debug` | `DBG` | The system it runs on, the options in use, what saved data was found, fields missing from a response, the raw server responses and why a request attempt failed |
   | `information` | `INF` | The normal record of a run, as above |
-  | `warning` | `WRN` | Things that went wrong but were handled: retries, unreadable saved files, an expired or rejected verification |
+  | `warning` | `WRN` | Things that went wrong but were handled: retries, unreadable saved files, an expired or rejected verification code, a response missing a whole list |
   | `error` | `ERR` | Why a run failed |
-  | `fatal` | `FTL` | Crashes only |
+  | `fatal` | `FTL` | Crashes and unexpected errors |
 
 - A `trace` or `debug` log holds the raw server responses, so it contains personal details such as your payments and appointments. Only use it when you need it, and do not share the file without checking it. What you send (such as your PIN and verification codes) and cookies are never written, and tokens in a response are replaced with `(hidden)`.
 - Logging is provided by Serilog through Microsoft.Extensions.Logging. Do not log PINs, dates of birth, client numbers, cookies, CSRF tokens, or, above `debug` level, raw response bodies.

@@ -1,6 +1,10 @@
+using System.Collections.Concurrent;
 using System.Net;
 using System.Text;
 using Microsoft.Extensions.Logging;
+using Serilog;
+using Serilog.Core;
+using Serilog.Events;
 using BenefitWatch.Cli;
 
 namespace BenefitWatch.Tests;
@@ -88,6 +92,34 @@ internal sealed class ListLogger<T> : ILogger<T>
         {
             _entries.Add((logLevel, formatter(state, exception)));
         }
+    }
+}
+
+/// <summary>
+/// Keeps what is written to Serilog's shared logger until disposed. The logger is shared by the whole
+/// process, so a test that uses this belongs in the "Console" collection.
+/// </summary>
+internal sealed class LogCapture : ILogEventSink, IDisposable
+{
+    private readonly ConcurrentQueue<LogEvent> _events = new();
+    private readonly Serilog.ILogger _original = Log.Logger;
+    private readonly Logger _logger;
+
+    public LogCapture()
+    {
+        _logger = new LoggerConfiguration().MinimumLevel.Verbose().WriteTo.Sink(this).CreateLogger();
+        Log.Logger = _logger;
+    }
+
+    public IReadOnlyList<(LogEventLevel Level, string Message)> Entries =>
+        [.. _events.Select(logEvent => (logEvent.Level, logEvent.RenderMessage()))];
+
+    public void Emit(LogEvent logEvent) => _events.Enqueue(logEvent);
+
+    public void Dispose()
+    {
+        Log.Logger = _original;
+        _logger.Dispose();
     }
 }
 
