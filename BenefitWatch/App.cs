@@ -1,7 +1,6 @@
 using System.Runtime.InteropServices;
 using System.Text.Json;
 using Microsoft.Extensions.Logging;
-using Serilog;
 using BenefitWatch.Cli;
 using BenefitWatch.Domain;
 using BenefitWatch.Infrastructure;
@@ -11,7 +10,7 @@ using BenefitWatch.Storage;
 namespace BenefitWatch;
 
 /// <param name="options">The command-line options.</param>
-/// <param name="loggerFactory">Used to make the logger for each <see cref="MyMsdClient"/>.</param>
+/// <param name="loggerFactory">Makes the loggers for the app and for the parts it uses.</param>
 /// <param name="files">Where the settings, device and snapshot files are. Normally null (the real data folder); tests pass a temporary one.</param>
 /// <param name="clientFactory">
 /// Makes the client for one login session, given the saved device cookie. Normally null (a real
@@ -27,6 +26,8 @@ internal sealed class App(
     private const int MaxResends = 2;
 
     private readonly AppFiles _files = files ?? AppFiles.Default;
+    private readonly ILoggerFactory _loggerFactory = loggerFactory;
+    private readonly ILogger<App> _logger = loggerFactory.CreateLogger<App>();
 
     private readonly Func<string?, MyMsdClient> _createClient =
         clientFactory ?? (cookie => new MyMsdClient(cookie, loggerFactory.CreateLogger<MyMsdClient>()));
@@ -39,63 +40,63 @@ internal sealed class App(
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
-            Log.Information("Run cancelled by the user.");
+            _logger.LogInformation("Run cancelled by the user.");
             Ui.Warn("Cancelled.");
             return ExitCodes.Cancelled;
         }
         catch (UserCancelledException ex)
         {
-            Log.Information("Run cancelled: {Reason}", ex.Message);
+            _logger.LogInformation("Run cancelled: {Reason}", ex.Message);
 
             Ui.Warn(ex.Message);
             return ExitCodes.Cancelled;
         }
         catch (ConfigException ex)
         {
-            Log.Error(ex, "Configuration problem.");
+            _logger.LogError(ex, "Configuration problem.");
             Ui.Error(ex.Message);
             return ExitCodes.Config;
         }
         catch (MyMsdAuthException ex)
         {
-            Log.Error(ex, "MyMSD authentication failed.");
+            _logger.LogError(ex, "MyMSD authentication failed.");
             Ui.Error(ex.Message);
             return ExitCodes.AuthFailed;
         }
         catch (DeviceNotVerifiedException ex)
         {
-            Log.Error(ex, "Device verification is required.");
+            _logger.LogError(ex, "Device verification is required.");
             Ui.Error(ex.Message);
             return ExitCodes.VerificationRequired;
         }
         catch (MyMsdException ex)
         {
-            Log.Error(ex, "MyMSD operation failed.");
+            _logger.LogError(ex, "MyMSD operation failed.");
             Ui.Error(ex.Message);
             return ExitCodes.ServiceError;
         }
         catch (OperationCanceledException ex)
         {
-            Log.Error(ex, "The request to MyMSD timed out.");
+            _logger.LogError(ex, "The request to MyMSD timed out.");
             Ui.Error("The request to MyMSD timed out. Try again in a moment.");
             return ExitCodes.ServiceError;
         }
         catch (HttpRequestException ex)
         {
-            Log.Error(ex, "Network request failed.");
+            _logger.LogError(ex, "Network request failed.");
             Ui.Error($"Network problem: {ex.Message}");
             return ExitCodes.ServiceError;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            Log.Error(ex, "File operation failed.");
+            _logger.LogError(ex, "File operation failed.");
             Ui.Error($"File problem: {ex.Message}");
             return ExitCodes.Config;
         }
         catch (Exception ex)
         {
             Ui.Error($"Unexpected error: {ex.Message}");
-            Log.Fatal(ex, "Unexpected application error.");
+            _logger.LogCritical(ex, "Unexpected application error.");
             Ui.Status($"Details were written to {_files.LogDir}");
 
             return ExitCodes.Error;
@@ -104,47 +105,52 @@ internal sealed class App(
 
     private async Task<int> RunCoreAsync(CancellationToken cancellationToken)
     {
-        var settingsStore = new SettingsStore(_files.Settings);
-        var deviceStore = new DeviceStore(_files.Device);
-        var snapshotStore = new SnapshotStore(_files.LastSnapshot);
+        var settingsStore = new SettingsStore(_files.Settings, _loggerFactory.CreateLogger<SettingsStore>());
+        var deviceStore = new DeviceStore(_files.Device, _loggerFactory.CreateLogger<DeviceStore>());
+        var snapshotStore = new SnapshotStore(_files.LastSnapshot, _loggerFactory.CreateLogger<SnapshotStore>());
+
+        // Settings are read first because they can hold the log level.
+        Settings? settings;
+        try
+        {
+            settings = settingsStore.Load();
+        }
+        catch (ConfigException ex) when (options.Reset)
+        {
+            // --reset keeps the settings, so it has to work even when they can't be read.
+            _logger.LogWarning(ex, "The settings could not be read, so the saved log level is not used.");
+            settings = null;
+        }
+
+        LoggingConfiguration.Apply(options.LogLevel ?? settings?.LogLevel ?? LogLevel.Information);
+        LogStartingState(settings);
 
         if (options.Reset)
         {
             deviceStore.Clear();
             snapshotStore.Delete();
-            Log.Information("Reset: cleared the saved device and snapshot.");
+            _logger.LogInformation("Reset: cleared the saved device and snapshot.");
             Ui.Success("Forgot the verified device and the saved snapshot. Your settings were kept.");
             return ExitCodes.Ok;
         }
 
-        var settings = settingsStore.Load();
-        LoggingConfiguration.Apply(options.LogLevel ?? settings?.LogLevel ?? LogVerbosity.Information);
-        Log.Debug("Running on {OperatingSystem:l} with {Runtime:l}.", RuntimeInformation.OSDescription, RuntimeInformation.FrameworkDescription);
-        Log.Debug("Log level {LogLevel}. Setup: {Setup}, JSON: {Json}, plain: {Plain}.", LoggingConfiguration.LevelSwitch.MinimumLevel, options.Setup, options.Json, options.Plain);
-        Log.Verbose("Data folder: {Folder:l}", Path.GetDirectoryName(_files.Settings));
-        if (settings is null)
-        {
-            Log.Debug("No settings were found.");
-        }
-        else
-        {
-            Log.Debug("Loaded settings. Remember PIN: {RememberPin}.", settings.RememberPin);
-        }
-
         if (options.Setup || settings is null || !settings.IsComplete)
         {
+            var reason = options.Setup ? "--setup was given" : settings is null ? "there are no settings" : "a setting is missing or invalid";
+            _logger.LogDebug("Setup is needed because {Reason}.", reason);
+
             if (!Ui.CanPrompt)
             {
-                Log.Error("Setup is needed, but there is no terminal to ask in.");
+                _logger.LogError("Setup is needed, but there is no terminal to ask in.");
                 Ui.Error("BenefitWatch is not set up yet, or a setting is missing or invalid. Run `BenefitWatch --setup` in a terminal first.");
                 return ExitCodes.Config;
             }
 
             var previousClientNumber = settings?.ClientNumber ?? "";
-            Log.Debug("Starting setup.");
-            settings = Wizard.Run(settings ?? new Settings());
+            _logger.LogDebug("Starting setup.");
+            settings = Wizard.Run(settings ?? new Settings(), _loggerFactory.CreateLogger(typeof(Wizard).FullName!));
             settingsStore.Save(settings);
-            Log.Information("Saved settings.");
+            _logger.LogInformation("Saved settings.");
             Ui.Success($"Saved settings to {_files.Settings}");
 
             if (previousClientNumber.Length > 0 && previousClientNumber != settings.ClientNumber)
@@ -152,8 +158,13 @@ internal sealed class App(
                 // The saved device and snapshot belong to a different account.
                 deviceStore.Clear();
                 snapshotStore.Delete();
-                Log.Information("Client number changed: cleared the saved device and snapshot.");
+                _logger.LogInformation("Client number changed: cleared the saved device and snapshot.");
             }
+        }
+
+        else
+        {
+            _logger.LogTrace("The settings are complete, so setup is skipped.");
         }
 
         // Settings hold the date of birth as typed (20/03/1997); MyMSD wants 1997-03-20.
@@ -169,50 +180,81 @@ internal sealed class App(
         {
             if (!Ui.CanPrompt)
             {
-                Log.Error("The PIN is not saved, and there is no terminal to ask in.");
+                _logger.LogError("The PIN is not saved, and there is no terminal to ask in.");
                 Ui.Error("Your PIN isn't saved and BenefitWatch can't ask for it here. Run BenefitWatch in a terminal, or run `BenefitWatch --setup` to save your PIN.");
                 return ExitCodes.Config;
             }
 
-            Log.Verbose("Asking for the PIN.");
+            _logger.LogTrace("Asking for the PIN.");
             pin = Ui.ReadSecret("PIN");
             if (pin.Length == 0)
             {
                 throw new UserCancelledException("No PIN entered.");
             }
         }
+        else
+        {
+            _logger.LogTrace("Using the saved PIN.");
+        }
 
         var snapshot = await FetchSnapshotAsync(settings, dateOfBirth, pin, deviceStore, cancellationToken).ConfigureAwait(false);
-        Log.Information("Loaded {BenefitCount} benefit(s) and {AppointmentCount} appointment(s).", snapshot.Benefits.Count, snapshot.Appointments.Count);
+        _logger.LogInformation("Loaded {BenefitCount} benefit(s) and {AppointmentCount} appointment(s).", snapshot.Benefits.Count, snapshot.Appointments.Count);
 
         var previousSnapshot = snapshotStore.Load();
-        var changes = ChangeDetector.Diff(previousSnapshot, snapshot);
+        var changes = ChangeDetector.Diff(previousSnapshot, snapshot, _loggerFactory.CreateLogger(typeof(ChangeDetector).FullName!));
         if (previousSnapshot is null)
         {
-            Log.Information("No earlier snapshot, so this run is the baseline.");
+            _logger.LogInformation("No earlier snapshot, so this run is the baseline.");
         }
         else
         {
-            Log.Verbose("Compared with the snapshot taken at {TakenAt:O}.", previousSnapshot.TakenAt);
-            Log.Information("{ChangeCount} change(s) since the last run.", changes.Count);
+            _logger.LogTrace("Compared with the snapshot taken at {TakenAt:O}.", previousSnapshot.TakenAt);
+            _logger.LogInformation("{ChangeCount} change(s) since the last run.", changes.Count);
             foreach (var change in changes)
             {
                 // Summary only: the detail text can contain amounts and appointment information.
-                Log.Information("Change: {ChangeSummary}", change.Summary);
+                _logger.LogInformation("Change: {ChangeSummary}", change.Summary);
             }
         }
 
         Output(snapshot, changes);
 
         snapshotStore.Save(snapshot);
-        Log.Information("Saved the snapshot.");
+        _logger.LogInformation("Saved the snapshot.");
 
         return ExitCodes.Ok;
     }
 
+    /// <summary>What a run starts with, for working out later why it did what it did.</summary>
+    private void LogStartingState(Settings? settings)
+    {
+        var source = options.LogLevel is not null ? "the command line" : settings is not null ? "settings.json" : "the default";
+        _logger.LogDebug("Running on {OperatingSystem} with {Runtime}.", RuntimeInformation.OSDescription, RuntimeInformation.FrameworkDescription);
+        _logger.LogDebug("The log level comes from {Source}. Setup: {Setup}, reset: {Reset}, JSON: {Json}, plain: {Plain}.", source, options.Setup, options.Reset, options.Json, options.Plain);
+        _logger.LogTrace("Data folder: {Folder}", Path.GetDirectoryName(_files.Settings));
+        if (settings is null)
+        {
+            _logger.LogDebug("No settings were loaded.");
+        }
+        else
+        {
+            _logger.LogDebug("Loaded settings. Remember PIN: {RememberPin}.", settings.RememberPin);
+        }
+
+        if (NzTime.Zone.Equals(TimeZoneInfo.Utc))
+        {
+            _logger.LogWarning("The New Zealand time zone is not available, so dates are shown in UTC.");
+        }
+
+        if (NzTime.Culture.Name.Length == 0)
+        {
+            _logger.LogWarning("The en-NZ culture is not available, so dates and amounts use a generic format.");
+        }
+    }
+
     private void Output(Snapshot snapshot, IReadOnlyList<Change> changes)
     {
-        Log.Verbose("Writing the results as {Format:l}.", options.Json ? "JSON" : "a report");
+        _logger.LogTrace("Writing the results as {Format}.", options.Json ? "JSON" : "a report");
         if (options.Json)
         {
             Console.Out.WriteLine(JsonSerializer.Serialize(new { snapshot, changes }, JsonOptions.Pretty));
@@ -234,11 +276,11 @@ internal sealed class App(
         var deviceCookie = deviceStore.Load();
         if (string.IsNullOrEmpty(deviceCookie))
         {
-            Log.Debug("No saved device verification was found.");
+            _logger.LogDebug("No saved device verification was found.");
         }
         else
         {
-            Log.Verbose("A saved device verification was found.");
+            _logger.LogTrace("A saved device verification was found, so no code is needed unless MyMSD rejects it.");
         }
 
         while (true)
@@ -254,13 +296,14 @@ internal sealed class App(
 
             if (usedSavedCookie)
             {
-                Log.Information("Using the saved device verification.");
+                _logger.LogInformation("Using the saved device verification.");
             }
 
             if (!usedSavedCookie)
             {
                 if (!Ui.CanPrompt)
                 {
+                    _logger.LogDebug("A verification code is needed, but there is no terminal to ask for it in.");
                     throw new DeviceNotVerifiedException();
                 }
 
@@ -276,11 +319,11 @@ internal sealed class App(
                 {
                     deviceStore.Save(issuedCookie);
                     deviceCookie = issuedCookie;
-                    Log.Information("Saved the device verification.");
+                    _logger.LogInformation("Saved the device verification.");
                 }
                 else
                 {
-                    Log.Warning("MyMSD did not issue a device cookie.");
+                    _logger.LogWarning("MyMSD did not issue a device cookie.");
                     Ui.Warn("MyMSD did not issue a device cookie, so you will be asked for a code again next time.");
                 }
             }
@@ -293,7 +336,7 @@ internal sealed class App(
                 var latestCookie = client.VerifiedDeviceCookie;
                 if (!string.IsNullOrEmpty(latestCookie) && latestCookie != deviceCookie)
                 {
-                    Log.Debug("MyMSD changed the device cookie.");
+                    _logger.LogDebug("MyMSD changed the device cookie.");
                     deviceStore.Save(latestCookie);
                 }
 
@@ -301,7 +344,7 @@ internal sealed class App(
             }
             catch (DeviceNotVerifiedException) when (usedSavedCookie && Ui.CanPrompt)
             {
-                Log.Warning("The saved device verification has expired.");
+                _logger.LogWarning("The saved device verification has expired.");
                 Ui.Warn("The saved device verification has expired. Verifying again.");
                 deviceStore.Clear();
                 deviceCookie = null;
@@ -309,24 +352,39 @@ internal sealed class App(
         }
     }
 
-    private static async Task<Snapshot> LoadSnapshotAsync(MyMsdClient client, CancellationToken cancellationToken)
+    private async Task<Snapshot> LoadSnapshotAsync(MyMsdClient client, CancellationToken cancellationToken)
     {
         var clientDetailsTask = client.GetDataAsync("/rest/client", cancellationToken);
         var appointmentsTask = client.GetDataAsync("/rest/appointments", cancellationToken);
         var benefitsTask = client.GetDataAsync("/rest/benefits/summary", cancellationToken);
-        await Task.WhenAll(clientDetailsTask, appointmentsTask, benefitsTask).ConfigureAwait(false);
+        var requests = Task.WhenAll(clientDetailsTask, appointmentsTask, benefitsTask);
+        try
+        {
+            await requests.ConfigureAwait(false);
+        }
+        catch when (requests.Exception is { InnerExceptions.Count: > 1 } failures)
+        {
+            // Only the first failure is thrown on (and logged there), so record the others here.
+            foreach (var failure in failures.InnerExceptions.Skip(1))
+            {
+                _logger.LogDebug(failure, "Another request failed as well.");
+            }
+
+            throw;
+        }
 
         return SnapshotParser.Parse(
             await clientDetailsTask.ConfigureAwait(false),
             await appointmentsTask.ConfigureAwait(false),
             await benefitsTask.ConfigureAwait(false),
-            DateTimeOffset.UtcNow);
+            DateTimeOffset.UtcNow,
+            _loggerFactory.CreateLogger(typeof(SnapshotParser).FullName!));
     }
 
-    private static async Task VerifyDeviceAsync(MyMsdClient client, string csrfToken, CancellationToken cancellationToken)
+    private async Task VerifyDeviceAsync(MyMsdClient client, string csrfToken, CancellationToken cancellationToken)
     {
         var verificationToken = await Ui.WorkAsync("Requesting a verification code", () => client.SendDeviceCodeAsync(csrfToken, cancellationToken)).ConfigureAwait(false);
-        Log.Information("Requested a verification code.");
+        _logger.LogInformation("Requested a verification code.");
         Ui.Info("A verification code has been sent to your registered device.");
 
         var wrongCodes = 0;
@@ -343,14 +401,14 @@ internal sealed class App(
             {
                 if (resends >= MaxResends)
                 {
-                    Log.Debug("The limit for new codes was reached.");
+                    _logger.LogDebug("The limit for new codes was reached.");
                     Ui.Warn($"You have already asked for a new code {MaxResends} times. Enter the latest code or press Enter to cancel.");
                     continue;
                 }
 
                 resends++;
                 verificationToken = await Ui.WorkAsync("Requesting a new code", () => client.SendDeviceCodeAsync(csrfToken, cancellationToken)).ConfigureAwait(false);
-                Log.Information("Requested a verification code.");
+                _logger.LogInformation("Requested a verification code.");
                 Ui.Info("A new code has been sent.");
                 continue;
             }
@@ -358,13 +416,13 @@ internal sealed class App(
             var codeAccepted = await Ui.WorkAsync("Checking the code", () => client.VerifyDeviceCodeAsync(csrfToken, verificationToken, enteredCode, cancellationToken)).ConfigureAwait(false);
             if (codeAccepted)
             {
-                Log.Information("Device verified.");
+                _logger.LogInformation("Device verified.");
                 Ui.Success("This device is now verified.");
                 return;
             }
 
             wrongCodes++;
-            Log.Warning("The verification code was not accepted.");
+            _logger.LogWarning("The verification code was not accepted.");
             Ui.Warn($"That code was not accepted ({MaxCodeAttempts - wrongCodes} attempt(s) left).");
         }
 

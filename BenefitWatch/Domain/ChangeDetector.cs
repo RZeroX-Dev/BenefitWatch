@@ -1,3 +1,6 @@
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
+
 namespace BenefitWatch.Domain;
 
 internal static class ChangeDetector
@@ -7,8 +10,10 @@ internal static class ChangeDetector
     /// Note: a recurring benefit's "next payment date" naturally moves forward after each payment,
     /// so that is reported as an update rather than a problem.
     /// </summary>
-    public static IReadOnlyList<Change> Diff(Snapshot? previous, Snapshot current)
+    public static IReadOnlyList<Change> Diff(Snapshot? previous, Snapshot current, ILogger? logger = null)
     {
+        logger ??= NullLogger.Instance;
+
         var changes = new List<Change>();
         if (previous is null)
         {
@@ -19,7 +24,10 @@ internal static class ChangeDetector
         var previousBenefits = new Dictionary<string, BenefitInfo>();
         foreach (var benefit in previous.Benefits)
         {
-            previousBenefits.TryAdd(benefit.Label, benefit);
+            if (!previousBenefits.TryAdd(benefit.Label, benefit))
+            {
+                logger.LogDebug("Two saved benefits have the same name, so only the first is compared.");
+            }
         }
 
         var currentLabels = new HashSet<string>();
@@ -61,7 +69,10 @@ internal static class ChangeDetector
         var previousAppointments = new Dictionary<string, AppointmentInfo>();
         foreach (var appointment in previous.Appointments)
         {
-            previousAppointments.TryAdd(appointment.Id, appointment);
+            if (!previousAppointments.TryAdd(appointment.Id, appointment))
+            {
+                logger.LogDebug("Two saved appointments have the same id, so only the first is compared.");
+            }
         }
 
         var currentIds = new HashSet<string>();
@@ -97,6 +108,7 @@ internal static class ChangeDetector
             // Appointments that have simply happened drop off the list; that is not news.
             if (removedAppointment.Date is { } scheduled && scheduled <= current.TakenAt)
             {
+                logger.LogTrace("An appointment that has passed is no longer listed, which is not reported as a change.");
                 continue;
             }
 

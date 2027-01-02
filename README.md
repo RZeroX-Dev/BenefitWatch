@@ -59,7 +59,7 @@ Anything the service doesn't give is shown as `N/A`.
 | `--setup` | Enter or change your details, then verify this device |
 | `--reset` | Forget the verified device and the saved snapshot (settings are kept) |
 | `--json` | Print `{ snapshot, changes }` as JSON on stdout. Prompts and messages go to stderr |
-| `--log-level <level>` | Log level for this run: `trace`, `debug`, `information`, `warning`, `error` or `critical`. Without it `logLevel` in `settings.json` is used. `trace` and `debug` include raw server responses, which contain personal data |
+| `--log-level <level>` | Log level for this run: `Trace`, `Debug`, `Information`, `Warning`, `Error` or `Critical`. Without it `logLevel` in `settings.json` is used. `Trace` and `Debug` include raw server responses, which contain personal data |
 | `--plain` | No colour, boxes or spinner (also automatic when output is redirected) |
 | `--pause` / `--no-pause` | Force or suppress "Press any key to exit". On Windows it waits at the end by default (so a double-clicked window stays open), unless output is redirected. On Linux and macOS it never waits by default |
 
@@ -80,39 +80,46 @@ The first run only records a baseline and reports nothing. `--reset` deletes the
 
 ## Logging
 
-Each run writes to a daily log file in the `logs` folder inside the data folder (see [Where things are stored](#where-things-are-stored)) using Serilog. Log files use the `benefitwatch-yyyyMMdd.log` naming pattern, and each file is capped at 10 MB: a busier day continues in `benefitwatch-yyyyMMdd_001.log`, `_002` and so on. The 14 most recent files are retained. Each line starts with its time in UTC in ISO 8601 format (the `Z` means UTC), then the level, then, for lines from a part of the app such as `BenefitWatch.Services`, the namespace and class that wrote it. The date in a file name is the local date, so a file can hold lines from the previous or next UTC day. App-level code logs through Serilog's `Log`, and classes such as `MyMsdClient` use Microsoft's `ILogger<T>`, with Serilog providing the file sink.
+The app logs through Microsoft's `ILogger`, with Serilog as the provider writing a daily file in the `logs` folder inside the data folder (see [Where things are stored](#where-things-are-stored)). The files are named `benefitwatch-yyyyMMdd.log`, and each is capped at 10 MB: a busier day continues in `benefitwatch-yyyyMMdd_001.log`, `_002` and so on. The 14 most recent files are kept.
+
+Each line has its time in UTC in ISO 8601 format to the millisecond (the `Z` means UTC), the level, the class that wrote it and the message. The date in a file name is the local date, so a file can hold lines from the previous or next UTC day. Every run starts by logging the version, including any pre-release suffix such as `-rc.1`.
 
 ```
-2026-11-24T07:51:03.412Z [INF] Starting BenefitWatch 1.4.0.
-2026-11-24T07:51:04.090Z [INF] BenefitWatch.Services.MyMsdClient: POST /session/login/pin -> 200 in 640 ms
-2026-11-24T07:51:04.100Z [INF] BenefitWatch.Services.MyMsdClient: Signed in.
-2026-11-24T07:51:04.420Z [INF] BenefitWatch.Services.MyMsdClient: GET /rest/session -> 200 in 310 ms
-2026-11-24T07:51:04.425Z [INF] Using the saved device verification.
-2026-11-24T07:51:04.780Z [INF] BenefitWatch.Services.MyMsdClient: GET /rest/client -> 200 in 350 ms
-2026-11-24T07:51:04.860Z [INF] BenefitWatch.Services.MyMsdClient: GET /rest/appointments -> 200 in 430 ms
-2026-11-24T07:51:04.990Z [INF] BenefitWatch.Services.MyMsdClient: GET /rest/benefits/summary -> 200 in 560 ms
-2026-11-24T07:51:05.002Z [INF] Loaded 1 benefit(s) and 1 appointment(s).
-2026-11-24T07:51:05.003Z [INF] 1 change(s) since the last run.
-2026-11-24T07:51:05.003Z [INF] Change: Next payment date updated
-2026-11-24T07:51:05.100Z [INF] Saved the snapshot.
-2026-11-24T07:51:05.120Z [INF] Finished with exit code 0 in 2144 ms.
+2026-11-24T07:51:03.412Z [Information] BenefitWatch.Program: Starting BenefitWatch 1.4.0.
+2026-11-24T07:51:04.090Z [Information] BenefitWatch.Services.MyMsdClient: POST /session/login/pin -> 200 in 640 ms
+2026-11-24T07:51:04.100Z [Information] BenefitWatch.Services.MyMsdClient: Signed in.
+2026-11-24T07:51:04.420Z [Information] BenefitWatch.Services.MyMsdClient: GET /rest/session -> 200 in 310 ms
+2026-11-24T07:51:04.425Z [Information] BenefitWatch.App: Using the saved device verification.
+2026-11-24T07:51:04.780Z [Information] BenefitWatch.Services.MyMsdClient: GET /rest/client -> 200 in 350 ms
+2026-11-24T07:51:04.860Z [Information] BenefitWatch.Services.MyMsdClient: GET /rest/appointments -> 200 in 430 ms
+2026-11-24T07:51:04.990Z [Information] BenefitWatch.Services.MyMsdClient: GET /rest/benefits/summary -> 200 in 560 ms
+2026-11-24T07:51:05.002Z [Information] BenefitWatch.App: Loaded 1 benefit(s) and 1 appointment(s).
+2026-11-24T07:51:05.003Z [Information] BenefitWatch.App: 1 change(s) since the last run.
+2026-11-24T07:51:05.003Z [Information] BenefitWatch.App: Change: Next payment date updated
+2026-11-24T07:51:05.100Z [Information] BenefitWatch.App: Saved the snapshot.
+2026-11-24T07:51:05.120Z [Information] BenefitWatch.Program: Finished with exit code 0 in 2144 ms.
 ```
 
-- It records key application events, errors with stack traces, the status and time of each request, device verification, when your settings and snapshot are saved or cleared, and a generic description of each change such as "Payment amount changed".
-- At `information` level and above, it never records your PIN, date of birth, client number, cookies, verification codes, CSRF token, response bodies, or the amounts, names and dates in the report.
-- Normal runs log at Information level. To change it for every run, set `logLevel` in `settings.json`. To change it for one run, use `--log-level`, for example `BenefitWatch --log-level debug`. Each level includes everything more serious than itself. It only changes the log file, not what is shown on screen.
+### Choosing the level
 
-  | Level | In the file | What it adds |
-  |---|---|---|
-  | `trace` | `TRC` | Each step: requests before they are sent, response sizes, waits between retries, and files read, written or deleted |
-  | `debug` | `DBG` | The system it runs on, the options in use, what saved data was found, fields missing from a response, the raw server responses and why a request attempt failed |
-  | `information` | `INF` | The normal record of a run, as above |
-  | `warning` | `WRN` | Things that went wrong but were handled: retries, unreadable saved files, an expired or rejected verification code, a response missing a whole list |
-  | `error` | `ERR` | Why a run failed |
-  | `critical` | `CRT` | Crashes and unexpected errors |
+The default is `Information`. To change it for every run, set `logLevel` in `settings.json`. To change it for one run, use `--log-level`, for example `BenefitWatch --log-level debug`. Capitals don't matter. Each level includes everything more serious than itself. It only changes the log file, not what is shown on screen.
 
-- A `trace` or `debug` log holds the raw server responses, so it contains personal details such as your payments and appointments. Only use it when you need it, and do not share the file without checking it. What you send (such as your PIN and verification codes) and cookies are never written, and tokens in a response are replaced with `(hidden)`.
-- Logging is provided by Serilog through Microsoft.Extensions.Logging. Do not log PINs, dates of birth, client numbers, cookies, CSRF tokens, or, above `debug` level, raw response bodies.
+Lines written before `settings.json` has been read, such as the version, use the `--log-level` value, or `Information` without it. To trace the reading of the settings themselves, use `--log-level trace`.
+
+| Level | What it adds |
+|---|---|
+| `Trace` | The steps behind each decision: requests before they are sent, response sizes, where a benefit's name came from, and files read, written or deleted |
+| `Debug` | The system it runs on, where the log level came from, why setup or verification is needed, missing fields, the raw server responses and why a request attempt failed |
+| `Information` | The normal record of a run, as above |
+| `Warning` | Things that went wrong but were handled: retries, unreadable saved files, a rejected or expired verification, values or lists in a response that could not be read |
+| `Error` | Why a run failed, including a bad command line and needing an answer with no terminal to ask in |
+| `Critical` | Crashes and unexpected errors |
+
+### What is kept out
+
+- At `Information` and above there are no PINs, dates of birth, client numbers, cookies, verification codes, CSRF tokens, response bodies, or the amounts, names and dates in the report. Errors include their stack trace, and a file error names the path, which can include your user name.
+- A `Debug` or `Trace` log holds the raw server responses, so it contains personal details such as your payments and appointments. Only use it when you need it, and do not share the file without checking it. What you send (such as your PIN and verification codes) and cookies are never written, and tokens in a response are replaced with `(hidden)`.
+- When adding a log message, do not log PINs, dates of birth, client numbers, cookies, CSRF tokens, or, above `Debug`, raw response bodies.
 
 ## Where things are stored
 

@@ -1,3 +1,4 @@
+using Microsoft.Extensions.Logging;
 using BenefitWatch.Domain;
 using BenefitWatch.Infrastructure;
 using BenefitWatch.Storage;
@@ -244,6 +245,32 @@ public sealed class StorageTests : IDisposable
         Assert.Equal("", loaded.DateOfBirth);
         Assert.Equal("", loaded.Pin);
         Assert.True(loaded.RememberPin);
+    }
+
+    [Theory]
+    [InlineData("\"None\"")]
+    [InlineData("\"Verbose\"")]
+    [InlineData("3")]
+    public void A_log_level_that_cannot_be_chosen_is_a_configuration_problem(string value)
+    {
+        var path = PathFor("settings.json");
+        File.WriteAllText(path, $$"""{ "logLevel": {{value}} }""");
+
+        Assert.Throws<ConfigException>(() => new SettingsStore(path).Load());
+    }
+
+    [Fact]
+    public void The_log_level_is_read_and_written_by_name()
+    {
+        var path = PathFor("settings.json");
+        File.WriteAllText(path, """{ "logLevel": "critical" }""");
+        var store = new SettingsStore(path);
+
+        var loaded = store.Load()!;
+        store.Save(loaded);
+
+        Assert.Equal(LogLevel.Critical, loaded.LogLevel);
+        Assert.Contains("\"Critical\"", File.ReadAllText(path), StringComparison.Ordinal);
     }
 
     [Fact]

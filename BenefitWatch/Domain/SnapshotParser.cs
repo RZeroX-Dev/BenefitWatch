@@ -1,6 +1,7 @@
 using BenefitWatch.Infrastructure;
 using System.Text.Json.Nodes;
-using Serilog;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace BenefitWatch.Domain;
 
@@ -14,8 +15,10 @@ internal static class SnapshotParser
     private static readonly string[] BenefitLabelKeys =
         ["benefitName", "name", "benefitType", "type", "description", "displayName", "title"];
 
-    public static Snapshot Parse(JsonNode? client, JsonNode? appointments, JsonNode? benefits, DateTimeOffset now)
+    public static Snapshot Parse(JsonNode? client, JsonNode? appointments, JsonNode? benefits, DateTimeOffset now, ILogger? logger = null)
     {
+        logger ??= NullLogger.Instance;
+
         var benefitList = new List<BenefitInfo>();
         if (SafeJson.Property(benefits, "benefits") is JsonArray benefitArray)
         {
@@ -25,57 +28,67 @@ internal static class SnapshotParser
                 index++;
                 if (item is null)
                 {
+                    logger.LogDebug("Benefit {Index} is empty, so it is skipped.", index);
                     continue;
                 }
 
-                var label = BenefitLabelKeys
-                    .Select(key => SafeJson.AsString(SafeJson.Property(item, key)))
-                    .FirstOrDefault(candidate => !string.IsNullOrWhiteSpace(candidate));
-                if (label is null)
+                var labelKey = BenefitLabelKeys
+                    .FirstOrDefault(key => !string.IsNullOrWhiteSpace(SafeJson.AsString(SafeJson.Property(item, key))));
+                string label;
+                if (labelKey is null)
                 {
-                    Log.Debug("Benefit {Index} has no name field, so it is listed by number.", index);
+                    logger.LogDebug("Benefit {Index} has no name field, so it is listed by number.", index);
                     label = $"Benefit {index}";
+                }
+                else
+                {
+                    logger.LogTrace("Benefit {Index} takes its name from the {Field} field.", index, labelKey);
+                    label = SafeJson.AsString(SafeJson.Property(item, labelKey))!;
                 }
 
                 var amount = SafeJson.AsDecimal(SafeJson.Property(item, "bankPaymentAmount"));
-                if (amount is null)
-                {
-                    Log.Debug("Benefit {Index} has no readable payment amount.", index);
-                }
+                ReportIfMissing(logger, amount is null, item, "bankPaymentAmount", "Benefit", index);
 
                 var nextPayment = NzTime.Parse(SafeJson.AsString(SafeJson.Property(item, "nextPaymentDate")));
-                if (nextPayment is null)
-                {
-                    Log.Debug("Benefit {Index} has no readable next payment date.", index);
-                }
+                ReportIfMissing(logger, nextPayment is null, item, "nextPaymentDate", "Benefit", index);
 
                 benefitList.Add(new BenefitInfo(label, amount, nextPayment));
             }
         }
         else
         {
-            Log.Warning("The benefits response has no list of benefits. The website may have changed.");
+            logger.LogWarning("The benefits response has no list of benefits. The website may have changed.");
         }
 
         var appointmentList = new List<AppointmentInfo>();
         if (SafeJson.Property(appointments, "appointments") is JsonArray appointmentArray)
         {
+            var index = 0;
             foreach (var item in appointmentArray)
             {
+                index++;
                 if (item is null)
                 {
+                    logger.LogDebug("Appointment {Index} is empty, so it is skipped.", index);
                     continue;
                 }
 
                 var rawDate = SafeJson.AsString(SafeJson.Property(item, "date"));
                 var location = SafeJson.Property(item, "location");
                 var topic = SafeJson.AsString(SafeJson.Property(item, "topic"));
-                var id = SafeJson.AsString(SafeJson.Property(item, "id")) ?? $"{rawDate}|{topic}";
-                var date = NzTime.Parse(rawDate);
-                if (date is null)
+
+                var id = SafeJson.AsString(SafeJson.Property(item, "id"));
+                if (id is null)
                 {
-                    Log.Debug("Appointment {Index} has no readable date.", appointmentList.Count + 1);
+                    logger.LogDebug("Appointment {Index} has no id, so its date and topic identify it.", index);
+                    id = $"{rawDate}|{topic}";
                 }
+
+                var date = NzTime.Parse(rawDate);
+                ReportIfMissing(logger, date is null, item, "date", "Appointment", index);
+
+                var endDate = NzTime.Parse(SafeJson.AsString(SafeJson.Property(item, "endDate")));
+                ReportIfMissing(logger, endDate is null, item, "endDate", "Appointment", index);
 
                 appointmentList.Add(new AppointmentInfo(
                     id,
@@ -84,23 +97,43 @@ internal static class SnapshotParser
                     topic,
                     SafeJson.AsString(SafeJson.Property(item, "personMeeting")),
                     SafeJson.AsString(SafeJson.Property(location, "name")),
-                    NzTime.Parse(SafeJson.AsString(SafeJson.Property(item, "endDate"))),
+                    endDate,
                     JoinAddress(SafeJson.Property(location, "address"))));
             }
         }
-
         else
         {
-            Log.Warning("The appointments response has no list of appointments. The website may have changed.");
+            logger.LogWarning("The appointments response has no list of appointments. The website may have changed.");
         }
 
         var trafficLight = SafeJson.AsString(SafeJson.Property(client, "trafficLightStatus"));
         if (trafficLight is null)
         {
-            Log.Debug("The client response has no traffic light status.");
+            logger.LogDebug("The client response has no traffic light status.");
         }
 
         return new Snapshot(now, benefitList, appointmentList, trafficLight);
+    }
+
+    /// <summary>
+    /// Says why a value was left out. A field that is there but can't be read is a warning; one that simply
+    /// isn't there can be normal.
+    /// </summary>
+    private static void ReportIfMissing(ILogger logger, bool missing, JsonNode item, string field, string kind, int index)
+    {
+        if (!missing)
+        {
+            return;
+        }
+
+        if (string.IsNullOrWhiteSpace(SafeJson.Property(item, field)?.ToString()))
+        {
+            logger.LogDebug("{Kind} {Index} has no {Field}.", kind, index, field);
+        }
+        else
+        {
+            logger.LogWarning("{Kind} {Index} has a {Field} that could not be read.", kind, index, field);
+        }
     }
 
     /// <summary>The service sends the address as a list of lines, e.g. ["Linwood","Christchurch"].</summary>

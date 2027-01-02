@@ -1,44 +1,50 @@
 using BenefitWatch.Cli;
 using System.Text.Json;
-using Serilog;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 using BenefitWatch.Domain;
 using BenefitWatch.Infrastructure;
 
 namespace BenefitWatch.Storage;
 
 /// <summary>The last result we saw, used to detect changes. Plain JSON (it holds payment amounts and appointments).</summary>
-internal sealed class SnapshotStore(string path)
+internal sealed class SnapshotStore(string path, ILogger<SnapshotStore>? logger = null)
 {
+    private readonly ILogger<SnapshotStore> _logger = logger ?? NullLogger<SnapshotStore>.Instance;
+
     public Snapshot? Load()
     {
         if (!File.Exists(path))
         {
-            Log.Verbose("There is no saved snapshot.");
+            _logger.LogTrace("There is no saved snapshot.");
             return null;
         }
 
         try
         {
-            Log.Verbose("Reading the saved snapshot.");
+            _logger.LogTrace("Reading the saved snapshot.");
             return JsonSerializer.Deserialize<Snapshot>(File.ReadAllText(path), JsonOptions.Pretty);
         }
         catch (JsonException ex)
         {
-            Log.Warning(ex, "The saved snapshot could not be read, so this run starts a new baseline.");
+            _logger.LogWarning(ex, "The saved snapshot could not be read, so this run starts a new baseline.");
             Ui.Warn("The saved snapshot could not be read, so this run starts a new baseline and will not report any changes.");
             return null;
         }
     }
 
-    public void Save(Snapshot snapshot) =>
+    public void Save(Snapshot snapshot)
+    {
         AtomicFile.WriteAllText(path, JsonSerializer.Serialize(snapshot, JsonOptions.Pretty));
+        _logger.LogTrace("Wrote the saved snapshot.");
+    }
 
     public void Delete()
     {
         if (File.Exists(path))
         {
             File.Delete(path);
-            Log.Verbose("Deleted the saved snapshot.");
+            _logger.LogTrace("Deleted the saved snapshot.");
         }
     }
 }

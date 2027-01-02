@@ -137,6 +137,7 @@ internal sealed class MyMsdClient : IDisposable
 
         if (status == HttpStatusCode.BadRequest && ErrorCode(responseBody) == "err.invalid_code")
         {
+            _logger.LogDebug("MyMSD said the verification code is wrong.");
             return false;
         }
 
@@ -151,6 +152,7 @@ internal sealed class MyMsdClient : IDisposable
 
         if (status == HttpStatusCode.Forbidden)
         {
+            _logger.LogDebug("GET {Path} was forbidden (HTTP 403), so this device needs verifying.", path);
             throw new DeviceNotVerifiedException();
         }
 
@@ -180,6 +182,11 @@ internal sealed class MyMsdClient : IDisposable
                     _logger.LogWarning("GET {Path} returned HTTP {StatusCode}; retrying (attempt {Attempt} of {MaxAttempts}).", path, (int)result.Status, attempt + 1, MaxGetAttempts);
                     await WaitBeforeRetryAsync(attempt, cancellationToken).ConfigureAwait(false);
                     continue;
+                }
+
+                if ((int)result.Status >= 500)
+                {
+                    _logger.LogDebug("GET {Path} is still failing after {MaxAttempts} attempts, so it is not tried again.", path, MaxGetAttempts);
                 }
 
                 return result;
