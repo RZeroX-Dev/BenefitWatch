@@ -13,7 +13,7 @@ internal sealed class Options
     /// <summary>The level from --log-level, or null to use the saved setting.</summary>
     public LogVerbosity? LogLevel { get; private set; }
 
-    private const string LogLevelNames = "trace, debug, information, warning, error or fatal";
+    private const string LogLevelNames = "trace, debug, information, warning, error or critical";
 
     /// <summary>null = decide automatically (on Windows, pause at the end unless output is redirected; never on other systems).</summary>
     public bool? Pause { get; private set; }
@@ -27,7 +27,7 @@ internal sealed class Options
           --reset           Forget the verified device and the saved snapshot (settings are kept)
           --json            Print the result as JSON on stdout (diagnostics stay on stderr)
           --log-level LEVEL Log level for this run: trace, debug, information, warning,
-                            error or fatal. Without it, logLevel in settings.json is used
+                            error or critical. Without it, logLevel in settings.json is used
                             (default information). trace and debug include raw server
                             responses, which contain personal data
           --plain           No colour, boxes or spinner (also automatic when output is redirected
@@ -91,7 +91,7 @@ internal sealed class Options
         "information" => LogVerbosity.Information,
         "warning" => LogVerbosity.Warning,
         "error" => LogVerbosity.Error,
-        "fatal" => LogVerbosity.Fatal,
+        "critical" => LogVerbosity.Critical,
         _ => null,
     };
 }

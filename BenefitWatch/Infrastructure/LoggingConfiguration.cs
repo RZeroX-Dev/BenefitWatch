@@ -6,7 +6,10 @@ using Serilog.Events;
 
 namespace BenefitWatch.Infrastructure;
 
-/// <summary>The levels that can be chosen. Serilog calls Trace "Verbose".</summary>
+/// <summary>
+/// The levels that can be chosen, named as in Microsoft.Extensions.Logging. Serilog calls Trace "Verbose"
+/// and Critical "Fatal".
+/// </summary>
 [JsonConverter(typeof(JsonStringEnumConverter<LogVerbosity>))]
 internal enum LogVerbosity
 {
@@ -15,7 +18,7 @@ internal enum LogVerbosity
     Information,
     Warning,
     Error,
-    Fatal,
+    Critical,
 }
 
 internal static class LoggingConfiguration
@@ -33,7 +36,7 @@ internal static class LoggingConfiguration
             LogVerbosity.Debug => LogEventLevel.Debug,
             LogVerbosity.Warning => LogEventLevel.Warning,
             LogVerbosity.Error => LogEventLevel.Error,
-            LogVerbosity.Fatal => LogEventLevel.Fatal,
+            LogVerbosity.Critical => LogEventLevel.Fatal,
             _ => LogEventLevel.Information,
         };
 
@@ -52,6 +55,7 @@ internal static class LoggingConfiguration
             .MinimumLevel.ControlledBy(levelSwitch ?? LevelSwitch)
             .Enrich.FromLogContext()
             .Enrich.With<SourcePrefixEnricher>()
+            .Enrich.With<LevelTagEnricher>()
             .Enrich.With<UtcTimestampEnricher>()
             .WriteTo.File(
                 Path.Combine(directory, "benefitwatch-.log"),
@@ -62,7 +66,7 @@ internal static class LoggingConfiguration
                 shared: true,
                 // ISO 8601 needs the Gregorian calendar and ":" separators, whatever the machine's culture is.
                 formatProvider: CultureInfo.InvariantCulture,
-                outputTemplate: "{Utc:yyyy-MM-ddTHH:mm:ss.fff}Z [{Level:u3}] {SourcePrefix:l}{Message:lj}{NewLine}{Exception}")
+                outputTemplate: "{Utc:yyyy-MM-ddTHH:mm:ss.fff}Z [{LevelTag:l}] {SourcePrefix:l}{Message:lj}{NewLine}{Exception}")
             .CreateLogger();
     }
 }
@@ -75,6 +79,27 @@ internal sealed class UtcTimestampEnricher : ILogEventEnricher
 {
     public void Enrich(LogEvent logEvent, ILogEventPropertyFactory propertyFactory) =>
         logEvent.AddPropertyIfAbsent(propertyFactory.CreateProperty("Utc", logEvent.Timestamp.UtcDateTime));
+}
+
+/// <summary>
+/// Adds the three-letter level shown in the file as the "LevelTag" property. Serilog's own would be VRB and
+/// FTL; these follow the names that can be chosen, Trace and Critical.
+/// </summary>
+internal sealed class LevelTagEnricher : ILogEventEnricher
+{
+    public void Enrich(LogEvent logEvent, ILogEventPropertyFactory propertyFactory)
+    {
+        var tag = logEvent.Level switch
+        {
+            LogEventLevel.Verbose => "TRC",
+            LogEventLevel.Debug => "DBG",
+            LogEventLevel.Information => "INF",
+            LogEventLevel.Warning => "WRN",
+            LogEventLevel.Error => "ERR",
+            _ => "CRT",
+        };
+        logEvent.AddPropertyIfAbsent(propertyFactory.CreateProperty("LevelTag", tag));
+    }
 }
 
 /// <summary>

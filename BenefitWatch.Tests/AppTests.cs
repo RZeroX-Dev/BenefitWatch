@@ -453,7 +453,7 @@ public sealed class AppTests : IDisposable
     }
 
     [Fact]
-    public async Task An_unexpected_error_is_logged_as_fatal()
+    public async Task An_unexpected_error_is_logged_as_critical()
     {
         using var console = new ConsoleCapture();
         SaveSettings();

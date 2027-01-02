@@ -30,7 +30,7 @@ public sealed class LoggingConfigurationTests : IDisposable
     [InlineData("Information", LogEventLevel.Information)]
     [InlineData("Warning", LogEventLevel.Warning)]
     [InlineData("Error", LogEventLevel.Error)]
-    [InlineData("Fatal", LogEventLevel.Fatal)]
+    [InlineData("Critical", LogEventLevel.Fatal)]
     public void Applying_a_level_moves_the_switch(string verbosity, LogEventLevel expected)
     {
         var before = LoggingConfiguration.LevelSwitch.MinimumLevel;
@@ -59,6 +59,24 @@ public sealed class LoggingConfigurationTests : IDisposable
         Assert.Contains("[INF] BenefitWatch test started", contents, StringComparison.Ordinal);
         Assert.Contains("[ERR] BenefitWatch test failed", contents, StringComparison.Ordinal);
         Assert.Contains("InvalidOperationException: test failure", contents, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(LogEventLevel.Verbose, "TRC")]
+    [InlineData(LogEventLevel.Debug, "DBG")]
+    [InlineData(LogEventLevel.Information, "INF")]
+    [InlineData(LogEventLevel.Warning, "WRN")]
+    [InlineData(LogEventLevel.Error, "ERR")]
+    [InlineData(LogEventLevel.Fatal, "CRT")]
+    public void Each_line_is_tagged_with_its_level(LogEventLevel level, string tag)
+    {
+        using (var logger = LoggingConfiguration.CreateLogger(_directory, Switch(LogEventLevel.Verbose)))
+        {
+            logger.Write(level, "Tag check");
+        }
+
+        var contents = File.ReadAllText(Assert.Single(Directory.GetFiles(_directory, "benefitwatch-*.log")));
+        Assert.Contains($"[{tag}] Tag check", contents, StringComparison.Ordinal);
     }
 
     [Fact]
