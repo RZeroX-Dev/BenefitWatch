@@ -84,5 +84,4 @@ internal sealed class Options
         error = null;
         return parsed;
     }
-};
 }
