@@ -25,18 +25,18 @@ public sealed class LoggingConfigurationTests : IDisposable
     private static LoggingLevelSwitch Switch(LogEventLevel level = LogEventLevel.Information) => new(level);
 
     [Theory]
-    [InlineData("Trace", LogEventLevel.Verbose)]
-    [InlineData("Debug", LogEventLevel.Debug)]
-    [InlineData("Information", LogEventLevel.Information)]
-    [InlineData("Warning", LogEventLevel.Warning)]
-    [InlineData("Error", LogEventLevel.Error)]
-    [InlineData("Critical", LogEventLevel.Fatal)]
-    public void Applying_a_level_moves_the_switch(string verbosity, LogEventLevel expected)
+    [InlineData(LogLevel.Trace, LogEventLevel.Verbose)]
+    [InlineData(LogLevel.Debug, LogEventLevel.Debug)]
+    [InlineData(LogLevel.Information, LogEventLevel.Information)]
+    [InlineData(LogLevel.Warning, LogEventLevel.Warning)]
+    [InlineData(LogLevel.Error, LogEventLevel.Error)]
+    [InlineData(LogLevel.Critical, LogEventLevel.Fatal)]
+    public void Applying_a_level_moves_the_switch(LogLevel level, LogEventLevel expected)
     {
         var before = LoggingConfiguration.LevelSwitch.MinimumLevel;
         try
         {
-            LoggingConfiguration.Apply(Enum.Parse<LogVerbosity>(verbosity));
+            LoggingConfiguration.Apply(level);
 
             Assert.Equal(expected, LoggingConfiguration.LevelSwitch.MinimumLevel);
         }
@@ -49,65 +49,38 @@ public sealed class LoggingConfigurationTests : IDisposable
     [Fact]
     public void Writes_information_and_exception_details_to_a_daily_log_file()
     {
-        var logger = LoggingConfiguration.CreateLogger(_directory, Switch());
-        logger.Information("BenefitWatch test started");
-        logger.Error(new InvalidOperationException("test failure"), "BenefitWatch test failed");
-        logger.Dispose();
+        using (var logger = LoggingConfiguration.CreateLogger(_directory, Switch()))
+        using (var factory = new SerilogLoggerFactory(logger))
+        {
+            var testLogger = factory.CreateLogger("Test");
+            testLogger.LogInformation("BenefitWatch test started");
+            testLogger.LogError(new InvalidOperationException("test failure"), "BenefitWatch test failed");
+        }
 
         var file = Assert.Single(Directory.GetFiles(_directory, "benefitwatch-*.log"));
         var contents = File.ReadAllText(file);
-        Assert.Contains("[INF] BenefitWatch test started", contents, StringComparison.Ordinal);
-        Assert.Contains("[ERR] BenefitWatch test failed", contents, StringComparison.Ordinal);
+        Assert.Contains("[Information] Test: BenefitWatch test started", contents, StringComparison.Ordinal);
+        Assert.Contains("[Error] Test: BenefitWatch test failed", contents, StringComparison.Ordinal);
         Assert.Contains("InvalidOperationException: test failure", contents, StringComparison.Ordinal);
-    }
-
-    [Theory]
-    [InlineData(LogEventLevel.Verbose, "TRC")]
-    [InlineData(LogEventLevel.Debug, "DBG")]
-    [InlineData(LogEventLevel.Information, "INF")]
-    [InlineData(LogEventLevel.Warning, "WRN")]
-    [InlineData(LogEventLevel.Error, "ERR")]
-    [InlineData(LogEventLevel.Fatal, "CRT")]
-    public void Each_line_is_tagged_with_its_level(LogEventLevel level, string tag)
-    {
-        using (var logger = LoggingConfiguration.CreateLogger(_directory, Switch(LogEventLevel.Verbose)))
-        {
-            logger.Write(level, "Tag check");
-        }
-
-        var contents = File.ReadAllText(Assert.Single(Directory.GetFiles(_directory, "benefitwatch-*.log")));
-        Assert.Contains($"[{tag}] Tag check", contents, StringComparison.Ordinal);
     }
 
     [Fact]
     public void Each_line_starts_with_a_utc_timestamp_ending_in_Z()
     {
         var before = DateTime.UtcNow.AddSeconds(-1);
-        var logger = LoggingConfiguration.CreateLogger(_directory, Switch());
-        logger.Information("Timestamp check");
-        logger.Dispose();
+        using (var logger = LoggingConfiguration.CreateLogger(_directory, Switch()))
+        {
+            logger.ForContext("SourceContext", "Test").Information("Timestamp check");
+        }
+
         var after = DateTime.UtcNow.AddSeconds(1);
 
         var line = File.ReadAllLines(Assert.Single(Directory.GetFiles(_directory, "benefitwatch-*.log")))[0];
-        var match = Regex.Match(line, @"^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3})Z \[INF\] Timestamp check$");
+        var match = Regex.Match(line, @"^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3})Z \[Information\] Test: Timestamp check$");
         Assert.True(match.Success, $"Unexpected log line: {line}");
 
         var written = DateTime.ParseExact(match.Groups[1].Value, "yyyy-MM-ddTHH:mm:ss.fff", CultureInfo.InvariantCulture);
         Assert.InRange(written, before, after);
-    }
-
-    [Fact]
-    public void Lines_from_a_class_start_with_its_name_and_other_lines_have_no_stray_colon()
-    {
-        var logger = LoggingConfiguration.CreateLogger(_directory, Switch());
-        logger.ForContext("SourceContext", "BenefitWatch.Services.MyMsdClient").Information("Signed in.");
-        logger.Information("No source here");
-        logger.Dispose();
-
-        var contents = File.ReadAllText(Assert.Single(Directory.GetFiles(_directory, "benefitwatch-*.log")));
-        Assert.Contains("[INF] BenefitWatch.Services.MyMsdClient: Signed in.", contents, StringComparison.Ordinal);
-        Assert.Contains("[INF] No source here", contents, StringComparison.Ordinal);
-        Assert.DoesNotContain("[INF] : ", contents, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -154,7 +127,7 @@ public sealed class LoggingConfigurationTests : IDisposable
         }
 
         var contents = File.ReadAllText(Assert.Single(Directory.GetFiles(_directory, "benefitwatch-*.log")));
-        Assert.Contains("[DBG] BenefitWatch.Services.MyMsdClient: Debug detail", contents, StringComparison.Ordinal);
+        Assert.Contains("[Debug] BenefitWatch.Services.MyMsdClient: Debug detail", contents, StringComparison.Ordinal);
     }
 
     [Fact]

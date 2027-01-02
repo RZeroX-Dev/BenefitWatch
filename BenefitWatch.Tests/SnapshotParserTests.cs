@@ -1,3 +1,4 @@
+using Microsoft.Extensions.Logging;
 using System.Text.Json.Nodes;
 using BenefitWatch.Domain;
 using Xunit;
@@ -22,6 +23,23 @@ public class SnapshotParserTests
         """;
 
     private static readonly DateTimeOffset Now = new(2026, 11, 24, 0, 0, 0, TimeSpan.Zero);
+
+    [Fact]
+    public void A_value_that_cannot_be_read_is_a_warning_but_a_missing_one_is_not()
+    {
+        var logger = new ListLogger<object>();
+
+        SnapshotParser.Parse(
+            null,
+            JsonNode.Parse("""{ "appointments": [] }"""),
+            JsonNode.Parse("""{ "benefits": [ { "name": "Example", "bankPaymentAmount": "lots" } ] }"""),
+            Now,
+            logger);
+
+        Assert.Contains((LogLevel.Warning, "Benefit 1 has a bankPaymentAmount that could not be read."), logger.Entries);
+        Assert.Contains((LogLevel.Debug, "Benefit 1 has no nextPaymentDate."), logger.Entries);
+        Assert.DoesNotContain(logger.Entries, entry => entry.Message.Contains("lots", StringComparison.Ordinal));
+    }
 
     [Fact]
     public void Parses_benefits_appointments_and_traffic_light()

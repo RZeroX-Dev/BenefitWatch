@@ -1,3 +1,4 @@
+using Microsoft.Extensions.Logging;
 using BenefitWatch.Infrastructure;
 
 namespace BenefitWatch.Cli;
@@ -11,7 +12,7 @@ internal sealed class Options
     public bool Help { get; private set; }
 
     /// <summary>The level from --log-level, or null to use the saved setting.</summary>
-    public LogVerbosity? LogLevel { get; private set; }
+    public LogLevel? LogLevel { get; private set; }
 
     private const string LogLevelNames = "trace, debug, information, warning, error or critical";
 
@@ -61,7 +62,7 @@ internal sealed class Options
                         return parsed;
                     }
 
-                    if (ParseLogLevel(args[index]) is not { } level)
+                    if (LoggingConfiguration.ParseLevel(args[index]) is not { } level)
                     {
                         error = $"Unknown log level: {args[index]}. Use {LogLevelNames}.";
                         return parsed;
@@ -83,15 +84,5 @@ internal sealed class Options
         error = null;
         return parsed;
     }
-
-    private static LogVerbosity? ParseLogLevel(string name) => name.ToLowerInvariant() switch
-    {
-        "trace" => LogVerbosity.Trace,
-        "debug" => LogVerbosity.Debug,
-        "information" => LogVerbosity.Information,
-        "warning" => LogVerbosity.Warning,
-        "error" => LogVerbosity.Error,
-        "critical" => LogVerbosity.Critical,
-        _ => null,
-    };
+};
 }

@@ -1,3 +1,4 @@
+using Microsoft.Extensions.Logging;
 using BenefitWatch.Cli;
 using BenefitWatch.Infrastructure;
 using Xunit;
@@ -89,7 +90,7 @@ public class OptionsTests
         var options = Options.Parse(["--log-level", name, "--json"], out var error);
 
         Assert.Null(error);
-        Assert.Equal(Enum.Parse<LogVerbosity>(expected), options.LogLevel);
+        Assert.Equal(Enum.Parse<LogLevel>(expected), options.LogLevel);
         Assert.True(options.Json);
         Assert.Contains("--log-level", Options.HelpText, StringComparison.Ordinal);
     }
@@ -109,6 +110,8 @@ public class OptionsTests
     [Theory]
     [InlineData("--log-level")]
     [InlineData("--log-level", "loud")]
+    [InlineData("--log-level", "none")]
+    [InlineData("--log-level", "fatal")]
     [InlineData("--log-level", "3")]
     [InlineData("--log-level", "--json")]
     public void A_missing_or_unknown_log_level_is_an_error(params string[] args)

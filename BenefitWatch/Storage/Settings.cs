@@ -1,4 +1,5 @@
 using System.Text.Json.Serialization;
+using Microsoft.Extensions.Logging;
 using BenefitWatch.Domain;
 using BenefitWatch.Infrastructure;
 
@@ -21,7 +22,8 @@ internal sealed class Settings
     public bool RememberPin { get; set; } = false;
 
     /// <summary>How much is written to the log file. --log-level overrides it for one run.</summary>
-    public LogVerbosity LogLevel { get; set; } = LogVerbosity.Information;
+    [JsonConverter(typeof(LogLevelConverter))]
+    public LogLevel LogLevel { get; set; } = LogLevel.Information;
 
     [JsonIgnore]
     public bool IsComplete =>
@@ -29,3 +31,6 @@ internal sealed class Settings
         && BirthDate.TryNormalize(DateOfBirth, out _)
         && (!RememberPin || !string.IsNullOrWhiteSpace(Pin));
 }
+
+/// <summary>Reads and writes a log level by its name. Numbers are refused.</summary>
+internal sealed class LogLevelConverter() : JsonStringEnumConverter<LogLevel>(namingPolicy: null, allowIntegerValues: false);

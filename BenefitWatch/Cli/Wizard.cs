@@ -1,3 +1,5 @@
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 using BenefitWatch.Domain;
 using BenefitWatch.Storage;
 
@@ -6,8 +8,10 @@ namespace BenefitWatch.Cli;
 /// <summary>First-run / `--setup` questions.</summary>
 internal static class Wizard
 {
-    public static Settings Run(Settings settings)
+    public static Settings Run(Settings settings, ILogger? logger = null)
     {
+        logger ??= NullLogger.Instance;
+
         var theme = Theme.Err;
         Console.Error.WriteLine();
         theme.Panel(
@@ -29,6 +33,7 @@ internal static class Wizard
                 break;
             }
 
+            logger.LogDebug("The date of birth entered is not a valid date, so it is asked for again.");
             Ui.Warn("That isn't a valid date. Please use day/month/year, for example 20/03/1997.");
             settings.DateOfBirth = "";
         }
@@ -36,6 +41,7 @@ internal static class Wizard
         settings.RememberPin = Ui.Confirm(
             "Save your PIN on this computer? Saving means you won't be asked for it each run, but not saving is safer",
             settings.RememberPin);
+        logger.LogDebug("Remember PIN: {RememberPin}.", settings.RememberPin);
 
         if (settings.RememberPin)
         {
@@ -51,6 +57,7 @@ internal static class Wizard
 
                 if (settings.Pin.Length > 0)
                 {
+                    logger.LogTrace("Nothing was entered, so the saved PIN is kept.");
                     break;
                 }
             }

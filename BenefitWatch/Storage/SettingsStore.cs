@@ -1,5 +1,6 @@
 using System.Text.Json;
-using Serilog;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 using BenefitWatch.Infrastructure;
 
 namespace BenefitWatch.Storage;
@@ -9,12 +10,15 @@ namespace BenefitWatch.Storage;
 /// anything that can run as you can read it. If that matters, turn off "remember PIN" so the PIN
 /// is never written to disk.
 /// </summary>
-internal sealed class SettingsStore(string path)
+internal sealed class SettingsStore(string path, ILogger<SettingsStore>? logger = null)
 {
+    private readonly ILogger<SettingsStore> _logger = logger ?? NullLogger<SettingsStore>.Instance;
+
     public Settings? Load()
     {
         if (!File.Exists(path))
         {
+            _logger.LogTrace("There is no settings.json.");
             return null;
         }
 
@@ -22,12 +26,17 @@ internal sealed class SettingsStore(string path)
         try
         {
             // Only reaches the file if the level was set by --log-level: the saved level is inside this file.
-            Log.Verbose("Reading settings.json.");
+            _logger.LogTrace("Reading settings.json.");
             settings = JsonSerializer.Deserialize<Settings>(File.ReadAllText(path), JsonOptions.Pretty) ?? new Settings();
         }
         catch (JsonException ex)
         {
             throw new ConfigException($"settings.json could not be read ({ex.Message}). Fix it, or run `BenefitWatch --setup` to enter your details again.", ex);
+        }
+
+        if (settings.LogLevel == LogLevel.None)
+        {
+            throw new ConfigException("settings.json has logLevel \"None\", which can't be chosen. Use Trace, Debug, Information, Warning, Error or Critical.");
         }
 
         // A hand-edited file may contain explicit nulls.
@@ -37,6 +46,11 @@ internal sealed class SettingsStore(string path)
 
         if (!settings.RememberPin)
         {
+            if (settings.Pin.Length > 0)
+            {
+                _logger.LogDebug("settings.json has a PIN but rememberPin is false, so the PIN is ignored.");
+            }
+
             settings.Pin = "";
         }
 
@@ -55,5 +69,6 @@ internal sealed class SettingsStore(string path)
         };
 
         AtomicFile.WriteAllText(path, JsonSerializer.Serialize(toWrite, JsonOptions.Pretty));
+        _logger.LogTrace("Wrote settings.json.");
     }
 }

@@ -1,5 +1,4 @@
 using System.Text;
-using Serilog;
 
 namespace BenefitWatch.Infrastructure;
 
@@ -39,7 +38,6 @@ internal static class AtomicFile
             }
 
             File.Move(tempPath, fullPath, overwrite: true);
-            Log.Verbose("Wrote {File:l} ({Length} characters).", Path.GetFileName(fullPath), contents.Length);
         }
         finally
         {

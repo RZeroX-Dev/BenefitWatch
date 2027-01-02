@@ -1,5 +1,6 @@
 using System.Net;
 using System.Text.Json.Nodes;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using BenefitWatch.Cli;
 using BenefitWatch.Domain;
@@ -22,6 +23,8 @@ public sealed class AppTests : IDisposable
     private readonly string _dir = Path.Combine(Path.GetTempPath(), $"benefitwatch-app-tests-{Guid.NewGuid():N}");
     private readonly AppFiles _files;
     private readonly Site _site = new();
+
+    private readonly ListLoggerFactory _log = new();
 
     public AppTests()
     {
@@ -58,7 +61,7 @@ public sealed class AppTests : IDisposable
         var options = Options.Parse(args, out var error);
         Assert.Null(error);
 
-        var app = new App(options, NullLoggerFactory.Instance, _files, _site.CreateClient);
+        var app = new App(options, _log, _files, _site.CreateClient);
         return await app.RunAsync(cancellationToken);
     }
 
@@ -234,26 +237,38 @@ public sealed class AppTests : IDisposable
         SaveSettings();
         SaveDevice();
         _site.LoginStatus = HttpStatusCode.Unauthorized;
-        using var log = new LogCapture();
 
         var exitCode = await RunAsync([]);
 
         Assert.Equal(ExitCodes.AuthFailed, exitCode);
-        Assert.Contains((LogEventLevel.Error, "MyMSD authentication failed."), log.Entries);
+        Assert.Contains((LogLevel.Error, "MyMSD authentication failed."), _log.Entries);
         Assert.Contains("rejected the login", console.Error);
         Assert.Equal(0, Count("/rest/client"));
+    }
+
+    [Fact]
+    public async Task Reset_works_even_when_the_settings_cannot_be_read()
+    {
+        using var console = new ConsoleCapture();
+        File.WriteAllText(_files.Settings, "not json");
+        SaveDevice();
+
+        var exitCode = await RunAsync(["--reset"]);
+
+        Assert.Equal(ExitCodes.Ok, exitCode);
+        Assert.Null(new DeviceStore(_files.Device).Load());
+        Assert.Contains((LogLevel.Warning, "The settings could not be read, so the saved log level is not used."), _log.Entries);
     }
 
     [Fact]
     public async Task A_run_that_needs_setup_but_cannot_ask_is_logged_as_an_error()
     {
         using var console = new ConsoleCapture(interactive: false);
-        using var log = new LogCapture();
 
         var exitCode = await RunAsync([]);
 
         Assert.Equal(ExitCodes.Config, exitCode);
-        Assert.Contains((LogEventLevel.Error, "Setup is needed, but there is no terminal to ask in."), log.Entries);
+        Assert.Contains((LogLevel.Error, "Setup is needed, but there is no terminal to ask in."), _log.Entries);
     }
 
     [Fact]
@@ -262,15 +277,14 @@ public sealed class AppTests : IDisposable
         using var console = new ConsoleCapture();
         SaveSettings();
         SaveDevice();
-        using var log = new LogCapture();
 
         var exitCode = await RunAsync([]);
 
         Assert.Equal(ExitCodes.Ok, exitCode);
-        Assert.Contains((LogEventLevel.Verbose, "Reading device.json."), log.Entries);
-        Assert.Contains((LogEventLevel.Verbose, "There is no saved snapshot."), log.Entries);
-        Assert.Contains(log.Entries, entry => entry.Level == LogEventLevel.Verbose && entry.Message.StartsWith("Wrote last-snapshot.json (", StringComparison.Ordinal));
-        Assert.All(log.Entries, entry =>
+        Assert.Contains((LogLevel.Trace, "Reading device.json."), _log.Entries);
+        Assert.Contains((LogLevel.Trace, "There is no saved snapshot."), _log.Entries);
+        Assert.Contains((LogLevel.Trace, "Wrote the saved snapshot."), _log.Entries);
+        Assert.All(_log.Entries, entry =>
         {
             Assert.DoesNotContain("123456789", entry.Message, StringComparison.Ordinal);
             Assert.DoesNotContain("654321", entry.Message, StringComparison.Ordinal);
@@ -435,7 +449,7 @@ public sealed class AppTests : IDisposable
         SaveSettings();
         var store = new SettingsStore(_files.Settings);
         var settings = store.Load()!;
-        settings.LogLevel = LogVerbosity.Warning;
+        settings.LogLevel = LogLevel.Warning;
         store.Save(settings);
         SaveDevice();
         var before = LoggingConfiguration.LevelSwitch.MinimumLevel;
@@ -467,12 +481,11 @@ public sealed class AppTests : IDisposable
 
             return null;
         };
-        using var log = new LogCapture();
 
         var exitCode = await RunAsync([]);
 
         Assert.Equal(ExitCodes.Error, exitCode);
-        Assert.Contains((LogEventLevel.Fatal, "Unexpected application error."), log.Entries);
+        Assert.Contains((LogLevel.Critical, "Unexpected application error."), _log.Entries);
     }
 
     // ---- Things going wrong -------------------------------------------------------------------
