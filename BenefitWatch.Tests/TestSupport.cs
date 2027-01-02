@@ -99,27 +99,33 @@ internal sealed class ListLogger<T> : ILogger<T>
 /// Keeps what is written to Serilog's shared logger until disposed. The logger is shared by the whole
 /// process, so a test that uses this belongs in the "Console" collection.
 /// </summary>
-internal sealed class LogCapture : ILogEventSink, IDisposable
+internal sealed class LogCapture : IDisposable
 {
-    private readonly ConcurrentQueue<LogEvent> _events = new();
+    private readonly ListSink _sink = new();
     private readonly Serilog.ILogger _original = Log.Logger;
     private readonly Logger _logger;
 
     public LogCapture()
     {
-        _logger = new LoggerConfiguration().MinimumLevel.Verbose().WriteTo.Sink(this).CreateLogger();
+        _logger = new LoggerConfiguration().MinimumLevel.Verbose().WriteTo.Sink(_sink).CreateLogger();
         Log.Logger = _logger;
     }
 
     public IReadOnlyList<(LogEventLevel Level, string Message)> Entries =>
-        [.. _events.Select(logEvent => (logEvent.Level, logEvent.RenderMessage()))];
-
-    public void Emit(LogEvent logEvent) => _events.Enqueue(logEvent);
+        [.. _sink.Events.Select(logEvent => (logEvent.Level, logEvent.RenderMessage()))];
 
     public void Dispose()
     {
         Log.Logger = _original;
         _logger.Dispose();
+    }
+
+    // Separate from LogCapture: disposing a logger disposes its sinks, which must not lead back here.
+    private sealed class ListSink : ILogEventSink
+    {
+        public ConcurrentQueue<LogEvent> Events { get; } = new();
+
+        public void Emit(LogEvent logEvent) => Events.Enqueue(logEvent);
     }
 }
 
