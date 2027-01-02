@@ -6,6 +6,7 @@ using BenefitWatch.Domain;
 using BenefitWatch.Infrastructure;
 using BenefitWatch.Services;
 using BenefitWatch.Storage;
+using Serilog.Events;
 using Xunit;
 
 namespace BenefitWatch.Tests;
@@ -233,12 +234,49 @@ public sealed class AppTests : IDisposable
         SaveSettings();
         SaveDevice();
         _site.LoginStatus = HttpStatusCode.Unauthorized;
+        using var log = new LogCapture();
 
         var exitCode = await RunAsync([]);
 
         Assert.Equal(ExitCodes.AuthFailed, exitCode);
+        Assert.Contains((LogEventLevel.Error, "MyMSD authentication failed."), log.Entries);
         Assert.Contains("rejected the login", console.Error);
         Assert.Equal(0, Count("/rest/client"));
+    }
+
+    [Fact]
+    public async Task A_run_that_needs_setup_but_cannot_ask_is_logged_as_an_error()
+    {
+        using var console = new ConsoleCapture(interactive: false);
+        using var log = new LogCapture();
+
+        var exitCode = await RunAsync([]);
+
+        Assert.Equal(ExitCodes.Config, exitCode);
+        Assert.Contains((LogEventLevel.Error, "Setup is needed, but there is no terminal to ask in."), log.Entries);
+    }
+
+    [Fact]
+    public async Task A_trace_of_a_run_has_the_steps_but_none_of_the_secrets()
+    {
+        using var console = new ConsoleCapture();
+        SaveSettings();
+        SaveDevice();
+        using var log = new LogCapture();
+
+        var exitCode = await RunAsync([]);
+
+        Assert.Equal(ExitCodes.Ok, exitCode);
+        Assert.Contains((LogEventLevel.Verbose, "Reading device.json."), log.Entries);
+        Assert.Contains((LogEventLevel.Verbose, "There is no saved snapshot."), log.Entries);
+        Assert.Contains(log.Entries, entry => entry.Level == LogEventLevel.Verbose && entry.Message.StartsWith("Wrote last-snapshot.json (", StringComparison.Ordinal));
+        Assert.All(log.Entries, entry =>
+        {
+            Assert.DoesNotContain("123456789", entry.Message, StringComparison.Ordinal);
+            Assert.DoesNotContain("654321", entry.Message, StringComparison.Ordinal);
+            Assert.DoesNotContain("20/03/1997", entry.Message, StringComparison.Ordinal);
+            Assert.DoesNotContain("saved-cookie", entry.Message, StringComparison.Ordinal);
+        });
     }
 
     [Fact]
@@ -388,6 +426,55 @@ public sealed class AppTests : IDisposable
         Assert.DoesNotContain("What changed", console.Out); // the old snapshot was for someone else
     }
 
+    [Theory]
+    [InlineData("", LogEventLevel.Warning)]
+    [InlineData("debug", LogEventLevel.Debug)]
+    public async Task The_saved_log_level_is_used_unless_log_level_is_given(string option, LogEventLevel expected)
+    {
+        using var console = new ConsoleCapture();
+        SaveSettings();
+        var store = new SettingsStore(_files.Settings);
+        var settings = store.Load()!;
+        settings.LogLevel = LogVerbosity.Warning;
+        store.Save(settings);
+        SaveDevice();
+        var before = LoggingConfiguration.LevelSwitch.MinimumLevel;
+        try
+        {
+            await RunAsync(option.Length == 0 ? [] : ["--log-level", option]);
+
+            Assert.Equal(expected, LoggingConfiguration.LevelSwitch.MinimumLevel);
+            Assert.Contains("\"logLevel\": \"Warning\"", File.ReadAllText(_files.Settings), StringComparison.Ordinal);
+        }
+        finally
+        {
+            LoggingConfiguration.LevelSwitch.MinimumLevel = before;
+        }
+    }
+
+    [Fact]
+    public async Task An_unexpected_error_is_logged_as_critical()
+    {
+        using var console = new ConsoleCapture();
+        SaveSettings();
+        SaveDevice();
+        _site.Override = request =>
+        {
+            if (request.Path == "/session/login/pin")
+            {
+                throw new InvalidOperationException("surprise");
+            }
+
+            return null;
+        };
+        using var log = new LogCapture();
+
+        var exitCode = await RunAsync([]);
+
+        Assert.Equal(ExitCodes.Error, exitCode);
+        Assert.Contains((LogEventLevel.Fatal, "Unexpected application error."), log.Entries);
+    }
+
     // ---- Things going wrong -------------------------------------------------------------------
 
     [Fact]
@@ -486,29 +573,7 @@ public sealed class AppTests : IDisposable
         Assert.Equal(ExitCodes.Error, exitCode);
         Assert.Contains("Unexpected error: surprise", console.Error);
         Assert.Contains($"Details were written to {_files.LogDir}", console.Error);
-    }
-
-    [Fact]
-    public async Task With_verbose_an_unexpected_error_shows_the_full_details()
-    {
-        using var console = new ConsoleCapture();
-        SaveSettings();
-        SaveDevice();
-        _site.Override = request =>
-        {
-            if (request.Path == "/session/login/pin")
-            {
-                throw new InvalidOperationException("surprise");
-            }
-
-            return null;
-        };
-
-        var exitCode = await RunAsync(["--verbose"]);
-
-        Assert.Equal(ExitCodes.Error, exitCode);
-        Assert.Contains("System.InvalidOperationException: surprise", console.Error);
-        Assert.DoesNotContain("Details were written to", console.Error);
+        Assert.DoesNotContain("System.InvalidOperationException", console.Error);
     }
 
     [Fact]

@@ -1,4 +1,3 @@
-using BenefitWatch.Cli;
 using System.Diagnostics;
 using System.Net;
 using System.Text;
@@ -64,6 +63,11 @@ internal sealed class MyMsdClient : IDisposable
                 BaseUri,
                 new Cookie("verifiedDeviceCookie", verifiedDeviceCookie, "/", BaseUri.Host) { Secure = true, HttpOnly = true });
         }
+
+        if (_logger.IsEnabled(LogLevel.Trace))
+        {
+            _logger.LogTrace("New session. Saved device cookie: {HasDeviceCookie}.", !string.IsNullOrEmpty(verifiedDeviceCookie));
+        }
     }
 
     /// <summary>The device cookie as the server currently has it (it may be issued or rotated during a run).</summary>
@@ -98,7 +102,13 @@ internal sealed class MyMsdClient : IDisposable
         using var request = Build(HttpMethod.Get, "/rest/session", null, browserStyle: true);
         var (status, responseBody) = await SendAsync(request, cancellationToken).ConfigureAwait(false);
         EnsureSuccess("Session lookup", status, responseBody);
-        return SafeJson.AsString(SafeJson.Property(SafeJson.TryParse(responseBody), "csrfToken"));
+        var csrfToken = SafeJson.AsString(SafeJson.Property(SafeJson.TryParse(responseBody), "csrfToken"));
+        if (csrfToken is null)
+        {
+            _logger.LogDebug("The session response had no CSRF token.");
+        }
+
+        return csrfToken;
     }
 
     /// <summary>Asks MyMSD to send a verification code. Returns the token to pass back with the code.</summary>
@@ -168,7 +178,7 @@ internal sealed class MyMsdClient : IDisposable
                 if ((int)result.Status >= 500 && attempt < MaxGetAttempts)
                 {
                     _logger.LogWarning("GET {Path} returned HTTP {StatusCode}; retrying (attempt {Attempt} of {MaxAttempts}).", path, (int)result.Status, attempt + 1, MaxGetAttempts);
-                    await _delay(TimeSpan.FromSeconds(attempt * 2), cancellationToken).ConfigureAwait(false);
+                    await WaitBeforeRetryAsync(attempt, cancellationToken).ConfigureAwait(false);
                     continue;
                 }
 
@@ -179,10 +189,20 @@ internal sealed class MyMsdClient : IDisposable
                 && (ex is HttpRequestException or TaskCanceledException))
             {
                 _logger.LogWarning(ex, "GET {Path} failed; retrying (attempt {Attempt} of {MaxAttempts}).", path, attempt + 1, MaxGetAttempts);
-                Ui.Verbose("Retrying", $"{path}: {ex.Message}");
-                await _delay(TimeSpan.FromSeconds(attempt * 2), cancellationToken).ConfigureAwait(false);
+                await WaitBeforeRetryAsync(attempt, cancellationToken).ConfigureAwait(false);
             }
         }
+    }
+
+    private Task WaitBeforeRetryAsync(int attempt, CancellationToken cancellationToken)
+    {
+        var wait = TimeSpan.FromSeconds(attempt * 2);
+        if (_logger.IsEnabled(LogLevel.Trace))
+        {
+            _logger.LogTrace("Waiting {Seconds} s before trying again.", wait.TotalSeconds);
+        }
+
+        return _delay(wait, cancellationToken);
     }
 
     /// <summary>
@@ -217,23 +237,32 @@ internal sealed class MyMsdClient : IDisposable
     {
         var path = request.RequestUri!.AbsolutePath;
         var stopwatch = Stopwatch.StartNew();
+        if (_logger.IsEnabled(LogLevel.Trace))
+        {
+            _logger.LogTrace("Sending {Method} {Path}", request.Method, path);
+        }
+
         try
         {
             using var response = await _http.SendAsync(request, cancellationToken).ConfigureAwait(false);
             var responseBody = await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
 
-            // Only the method, path, status and timing are logged, never headers or bodies.
+            // Headers and what was sent are never logged. The response itself is only logged at debug level.
             if (_logger.IsEnabled(LogLevel.Information))
             {
                 _logger.LogInformation("{Method} {Path} -> {StatusCode} in {ElapsedMilliseconds} ms", request.Method, path, (int)response.StatusCode, stopwatch.ElapsedMilliseconds);
             }
 
-            if (_logger.IsEnabled(LogLevel.Debug))
+            if (_logger.IsEnabled(LogLevel.Trace))
             {
-                _logger.LogDebug("{Method} {Path} returned {Length} characters", request.Method, path, responseBody.Length);
+                _logger.LogTrace("{Method} {Path} returned {Length} characters.", request.Method, path, responseBody.Length);
             }
 
-            Ui.Verbose($"{request.Method} {path} -> {(int)response.StatusCode}", responseBody);
+            if (_logger.IsEnabled(LogLevel.Debug))
+            {
+                _logger.LogDebug("{Method} {Path} response: {Body}", request.Method, path, HideTokens(responseBody));
+            }
+
             return (response.StatusCode, responseBody);
         }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
@@ -245,6 +274,43 @@ internal sealed class MyMsdClient : IDisposable
 
             throw;
         }
+    }
+
+    /// <summary>The response as it goes into the log: a token could be used to act as you, so any in it are hidden.</summary>
+    private static string HideTokens(string responseBody)
+    {
+        var json = SafeJson.TryParse(responseBody);
+        return HideTokens(json) ? json!.ToJsonString() : responseBody;
+    }
+
+    /// <summary>Replaces the value of every property with "token" in its name. True if there was one.</summary>
+    private static bool HideTokens(JsonNode? node)
+    {
+        var hidden = false;
+        if (node is JsonObject jsonObject)
+        {
+            foreach (var name in jsonObject.Select(property => property.Key).ToList())
+            {
+                if (name.Contains("token", StringComparison.OrdinalIgnoreCase))
+                {
+                    jsonObject[name] = "(hidden)";
+                    hidden = true;
+                }
+                else
+                {
+                    hidden |= HideTokens(jsonObject[name]);
+                }
+            }
+        }
+        else if (node is JsonArray array)
+        {
+            foreach (var item in array)
+            {
+                hidden |= HideTokens(item);
+            }
+        }
+
+        return hidden;
     }
 
     private static string? ErrorCode(string responseBody) =>

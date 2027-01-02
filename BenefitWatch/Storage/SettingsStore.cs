@@ -1,4 +1,5 @@
 using System.Text.Json;
+using Serilog;
 using BenefitWatch.Infrastructure;
 
 namespace BenefitWatch.Storage;
@@ -20,6 +21,8 @@ internal sealed class SettingsStore(string path)
         Settings settings;
         try
         {
+            // Only reaches the file if the level was set by --log-level: the saved level is inside this file.
+            Log.Verbose("Reading settings.json.");
             settings = JsonSerializer.Deserialize<Settings>(File.ReadAllText(path), JsonOptions.Pretty) ?? new Settings();
         }
         catch (JsonException ex)
@@ -48,6 +51,7 @@ internal sealed class SettingsStore(string path)
             DateOfBirth = settings.DateOfBirth,
             Pin = settings.RememberPin ? settings.Pin : "",
             RememberPin = settings.RememberPin,
+            LogLevel = settings.LogLevel,
         };
 
         AtomicFile.WriteAllText(path, JsonSerializer.Serialize(toWrite, JsonOptions.Pretty));

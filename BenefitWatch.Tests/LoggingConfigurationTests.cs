@@ -1,11 +1,15 @@
 using System.Globalization;
 using System.Text.RegularExpressions;
 using BenefitWatch.Infrastructure;
+using Microsoft.Extensions.Logging;
+using Serilog.Core;
 using Serilog.Events;
+using Serilog.Extensions.Logging;
 using Xunit;
 
 namespace BenefitWatch.Tests;
 
+[Collection("Console")] // one test changes the shared level switch, as app runs do
 public sealed class LoggingConfigurationTests : IDisposable
 {
     private readonly string _directory = Path.Combine(Path.GetTempPath(), $"benefitwatch-serilog-tests-{Guid.NewGuid():N}");
@@ -18,10 +22,34 @@ public sealed class LoggingConfigurationTests : IDisposable
         }
     }
 
+    private static LoggingLevelSwitch Switch(LogEventLevel level = LogEventLevel.Information) => new(level);
+
+    [Theory]
+    [InlineData("Trace", LogEventLevel.Verbose)]
+    [InlineData("Debug", LogEventLevel.Debug)]
+    [InlineData("Information", LogEventLevel.Information)]
+    [InlineData("Warning", LogEventLevel.Warning)]
+    [InlineData("Error", LogEventLevel.Error)]
+    [InlineData("Critical", LogEventLevel.Fatal)]
+    public void Applying_a_level_moves_the_switch(string verbosity, LogEventLevel expected)
+    {
+        var before = LoggingConfiguration.LevelSwitch.MinimumLevel;
+        try
+        {
+            LoggingConfiguration.Apply(Enum.Parse<LogVerbosity>(verbosity));
+
+            Assert.Equal(expected, LoggingConfiguration.LevelSwitch.MinimumLevel);
+        }
+        finally
+        {
+            LoggingConfiguration.LevelSwitch.MinimumLevel = before;
+        }
+    }
+
     [Fact]
     public void Writes_information_and_exception_details_to_a_daily_log_file()
     {
-        var logger = LoggingConfiguration.CreateLogger(_directory, verbose: false);
+        var logger = LoggingConfiguration.CreateLogger(_directory, Switch());
         logger.Information("BenefitWatch test started");
         logger.Error(new InvalidOperationException("test failure"), "BenefitWatch test failed");
         logger.Dispose();
@@ -33,11 +61,29 @@ public sealed class LoggingConfigurationTests : IDisposable
         Assert.Contains("InvalidOperationException: test failure", contents, StringComparison.Ordinal);
     }
 
+    [Theory]
+    [InlineData(LogEventLevel.Verbose, "TRC")]
+    [InlineData(LogEventLevel.Debug, "DBG")]
+    [InlineData(LogEventLevel.Information, "INF")]
+    [InlineData(LogEventLevel.Warning, "WRN")]
+    [InlineData(LogEventLevel.Error, "ERR")]
+    [InlineData(LogEventLevel.Fatal, "CRT")]
+    public void Each_line_is_tagged_with_its_level(LogEventLevel level, string tag)
+    {
+        using (var logger = LoggingConfiguration.CreateLogger(_directory, Switch(LogEventLevel.Verbose)))
+        {
+            logger.Write(level, "Tag check");
+        }
+
+        var contents = File.ReadAllText(Assert.Single(Directory.GetFiles(_directory, "benefitwatch-*.log")));
+        Assert.Contains($"[{tag}] Tag check", contents, StringComparison.Ordinal);
+    }
+
     [Fact]
     public void Each_line_starts_with_a_utc_timestamp_ending_in_Z()
     {
         var before = DateTime.UtcNow.AddSeconds(-1);
-        var logger = LoggingConfiguration.CreateLogger(_directory, verbose: false);
+        var logger = LoggingConfiguration.CreateLogger(_directory, Switch());
         logger.Information("Timestamp check");
         logger.Dispose();
         var after = DateTime.UtcNow.AddSeconds(1);
@@ -53,7 +99,7 @@ public sealed class LoggingConfigurationTests : IDisposable
     [Fact]
     public void Lines_from_a_class_start_with_its_name_and_other_lines_have_no_stray_colon()
     {
-        var logger = LoggingConfiguration.CreateLogger(_directory, verbose: false);
+        var logger = LoggingConfiguration.CreateLogger(_directory, Switch());
         logger.ForContext("SourceContext", "BenefitWatch.Services.MyMsdClient").Information("Signed in.");
         logger.Information("No source here");
         logger.Dispose();
@@ -67,7 +113,7 @@ public sealed class LoggingConfigurationTests : IDisposable
     [Fact]
     public void A_new_log_file_is_started_when_the_size_limit_is_reached()
     {
-        var logger = LoggingConfiguration.CreateLogger(_directory, verbose: false, maxFileSizeBytes: 1024);
+        var logger = LoggingConfiguration.CreateLogger(_directory, Switch(), maxFileSizeBytes: 1024);
         for (var line = 0; line < 20; line++)
         {
             logger.Information("{Padding}", new string('x', 200));
@@ -80,14 +126,35 @@ public sealed class LoggingConfigurationTests : IDisposable
         Assert.All(files, file => Assert.True(new FileInfo(file).Length <= 1024 + 512, "A log file grew well past the size limit."));
     }
 
-    [Fact]
-    public void Debug_events_are_only_enabled_in_verbose_mode()
+    [Theory]
+    [InlineData(LogEventLevel.Verbose)]
+    [InlineData(LogEventLevel.Debug)]
+    [InlineData(LogEventLevel.Information)]
+    [InlineData(LogEventLevel.Warning)]
+    [InlineData(LogEventLevel.Error)]
+    [InlineData(LogEventLevel.Fatal)]
+    public void Only_events_at_the_chosen_level_or_above_are_written(LogEventLevel minimumLevel)
     {
-        using var normalLogger = LoggingConfiguration.CreateLogger(_directory, verbose: false);
-        Assert.False(normalLogger.IsEnabled(LogEventLevel.Debug));
+        using var logger = LoggingConfiguration.CreateLogger(_directory, Switch(minimumLevel));
 
-        using var verboseLogger = LoggingConfiguration.CreateLogger(_directory, verbose: true);
-        Assert.True(verboseLogger.IsEnabled(LogEventLevel.Debug));
+        foreach (var level in Enum.GetValues<LogEventLevel>())
+        {
+            Assert.Equal(level >= minimumLevel, logger.IsEnabled(level));
+        }
+    }
+
+    [Fact]
+    public void Debug_lines_from_a_class_reach_the_file()
+    {
+        using (var logger = LoggingConfiguration.CreateLogger(_directory, Switch(LogEventLevel.Debug)))
+        using (var factory = new SerilogLoggerFactory(logger))
+        {
+            var classLogger = factory.CreateLogger("BenefitWatch.Services.MyMsdClient");
+            classLogger.LogDebug("Debug detail");
+        }
+
+        var contents = File.ReadAllText(Assert.Single(Directory.GetFiles(_directory, "benefitwatch-*.log")));
+        Assert.Contains("[DBG] BenefitWatch.Services.MyMsdClient: Debug detail", contents, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -95,7 +162,7 @@ public sealed class LoggingConfigurationTests : IDisposable
     {
         if (!OperatingSystem.IsWindows())
         {
-            using var logger = LoggingConfiguration.CreateLogger(_directory, verbose: false);
+            using var logger = LoggingConfiguration.CreateLogger(_directory, Switch());
 
             Assert.Equal(
                 UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute,

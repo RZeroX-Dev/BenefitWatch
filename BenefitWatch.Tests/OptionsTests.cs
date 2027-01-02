@@ -1,4 +1,5 @@
 using BenefitWatch.Cli;
+using BenefitWatch.Infrastructure;
 using Xunit;
 
 namespace BenefitWatch.Tests;
@@ -33,7 +34,6 @@ public class OptionsTests
         Assert.False(options.Setup);
         Assert.False(options.Reset);
         Assert.False(options.Json);
-        Assert.False(options.Verbose);
         Assert.False(options.Plain);
         Assert.False(options.Help);
         Assert.Null(options.Pause);
@@ -44,7 +44,6 @@ public class OptionsTests
     {
         Assert.True(Options.Parse(["--setup"], out _).Setup);
         Assert.True(Options.Parse(["--reset"], out _).Reset);
-        Assert.True(Options.Parse(["--verbose"], out _).Verbose);
         Assert.True(Options.Parse(["--pause"], out _).Pause);
         Assert.True(Options.Parse(["-h"], out _).Help);
         Assert.True(Options.Parse(["-?"], out _).Help);
@@ -79,10 +78,51 @@ public class OptionsTests
     }
 
     [Theory]
+    [InlineData("trace", "Trace")]
+    [InlineData("debug", "Debug")]
+    [InlineData("information", "Information")]
+    [InlineData("warning", "Warning")]
+    [InlineData("ERROR", "Error")]
+    [InlineData("critical", "Critical")]
+    public void Log_level_takes_each_level_name(string name, string expected)
+    {
+        var options = Options.Parse(["--log-level", name, "--json"], out var error);
+
+        Assert.Null(error);
+        Assert.Equal(Enum.Parse<LogVerbosity>(expected), options.LogLevel);
+        Assert.True(options.Json);
+        Assert.Contains("--log-level", Options.HelpText, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Without_log_level_the_saved_setting_is_used() =>
+        Assert.Null(Options.Parse([], out _).LogLevel);
+
+    [Fact]
+    public void Verbose_is_no_longer_an_option()
+    {
+        Options.Parse(["--verbose"], out var error);
+
+        Assert.Equal("Unknown option: --verbose", error);
+    }
+
+    [Theory]
+    [InlineData("--log-level")]
+    [InlineData("--log-level", "loud")]
+    [InlineData("--log-level", "3")]
+    [InlineData("--log-level", "--json")]
+    public void A_missing_or_unknown_log_level_is_an_error(params string[] args)
+    {
+        Options.Parse(args, out var error);
+
+        Assert.NotNull(error);
+        Assert.Contains("trace, debug, information, warning, error or critical", error, StringComparison.Ordinal);
+    }
+
+    [Theory]
     [InlineData("--setup")]
     [InlineData("--reset")]
     [InlineData("--json")]
-    [InlineData("--verbose")]
     [InlineData("--plain")]
     [InlineData("--pause")]
     [InlineData("--no-pause")]

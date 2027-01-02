@@ -1,6 +1,10 @@
+using System.Collections.Concurrent;
 using System.Net;
 using System.Text;
 using Microsoft.Extensions.Logging;
+using Serilog;
+using Serilog.Core;
+using Serilog.Events;
 using BenefitWatch.Cli;
 
 namespace BenefitWatch.Tests;
@@ -92,6 +96,40 @@ internal sealed class ListLogger<T> : ILogger<T>
 }
 
 /// <summary>
+/// Keeps what is written to Serilog's shared logger until disposed. The logger is shared by the whole
+/// process, so a test that uses this belongs in the "Console" collection.
+/// </summary>
+internal sealed class LogCapture : IDisposable
+{
+    private readonly ListSink _sink = new();
+    private readonly Serilog.ILogger _original = Log.Logger;
+    private readonly Logger _logger;
+
+    public LogCapture()
+    {
+        _logger = new LoggerConfiguration().MinimumLevel.Verbose().WriteTo.Sink(_sink).CreateLogger();
+        Log.Logger = _logger;
+    }
+
+    public IReadOnlyList<(LogEventLevel Level, string Message)> Entries =>
+        [.. _sink.Events.Select(logEvent => (logEvent.Level, logEvent.RenderMessage()))];
+
+    public void Dispose()
+    {
+        Log.Logger = _original;
+        _logger.Dispose();
+    }
+
+    // Separate from LogCapture: disposing a logger disposes its sinks, which must not lead back here.
+    private sealed class ListSink : ILogEventSink
+    {
+        public ConcurrentQueue<LogEvent> Events { get; } = new();
+
+        public void Emit(LogEvent logEvent) => Events.Enqueue(logEvent);
+    }
+}
+
+/// <summary>
 /// Redirects the console (output, errors and input) to memory for the length of a test and puts
 /// everything back afterwards. The console is shared by the whole process, so every test class
 /// that uses this is in the "Console" collection, which makes those classes run one at a time.
@@ -104,7 +142,6 @@ internal sealed class ConsoleCapture : IDisposable
     private readonly bool _canPrompt = Ui.CanPrompt;
     private readonly bool _secretsAsLines = Ui.SecretsAsLines;
     private readonly ProgressMode _progress = Ui.Progress;
-    private readonly bool _verbose = Ui.VerboseEnabled;
     private readonly StringWriter _stdout = new();
     private readonly StringWriter _stderr = new();
 
@@ -119,7 +156,6 @@ internal sealed class ConsoleCapture : IDisposable
         Ui.CanPrompt = interactive;
         Ui.SecretsAsLines = true;
         Ui.Progress = ProgressMode.Lines;
-        Ui.VerboseEnabled = false;
     }
 
     /// <summary>Everything written to standard output (the report, or --json).</summary>
@@ -137,6 +173,5 @@ internal sealed class ConsoleCapture : IDisposable
         Ui.CanPrompt = _canPrompt;
         Ui.SecretsAsLines = _secretsAsLines;
         Ui.Progress = _progress;
-        Ui.VerboseEnabled = _verbose;
     }
 }

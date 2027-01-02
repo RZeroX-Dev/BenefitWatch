@@ -59,7 +59,7 @@ Anything the service doesn't give is shown as `N/A`.
 | `--setup` | Enter or change your details, then verify this device |
 | `--reset` | Forget the verified device and the saved snapshot (settings are kept) |
 | `--json` | Print `{ snapshot, changes }` as JSON on stdout. Prompts and messages go to stderr |
-| `--verbose` | Also print raw server responses (they contain personal data) and write debug detail to the log |
+| `--log-level <level>` | Log level for this run: `trace`, `debug`, `information`, `warning`, `error` or `critical`. Without it `logLevel` in `settings.json` is used. `trace` and `debug` include raw server responses, which contain personal data |
 | `--plain` | No colour, boxes or spinner (also automatic when output is redirected) |
 | `--pause` / `--no-pause` | Force or suppress "Press any key to exit". On Windows it waits at the end by default (so a double-clicked window stays open), unless output is redirected. On Linux and macOS it never waits by default |
 
@@ -83,7 +83,7 @@ The first run only records a baseline and reports nothing. `--reset` deletes the
 Each run writes to a daily log file in the `logs` folder inside the data folder (see [Where things are stored](#where-things-are-stored)) using Serilog. Log files use the `benefitwatch-yyyyMMdd.log` naming pattern, and each file is capped at 10 MB: a busier day continues in `benefitwatch-yyyyMMdd_001.log`, `_002` and so on. The 14 most recent files are retained. Each line starts with its time in UTC in ISO 8601 format (the `Z` means UTC), then the level, then, for lines from a part of the app such as `BenefitWatch.Services`, the namespace and class that wrote it. The date in a file name is the local date, so a file can hold lines from the previous or next UTC day. App-level code logs through Serilog's `Log`, and classes such as `MyMsdClient` use Microsoft's `ILogger<T>`, with Serilog providing the file sink.
 
 ```
-2026-11-24T07:51:03.412Z [INF] Starting BenefitWatch 1.3.1.
+2026-11-24T07:51:03.412Z [INF] Starting BenefitWatch 1.4.0.
 2026-11-24T07:51:04.090Z [INF] BenefitWatch.Services.MyMsdClient: POST /session/login/pin -> 200 in 640 ms
 2026-11-24T07:51:04.100Z [INF] BenefitWatch.Services.MyMsdClient: Signed in.
 2026-11-24T07:51:04.420Z [INF] BenefitWatch.Services.MyMsdClient: GET /rest/session -> 200 in 310 ms
@@ -99,9 +99,20 @@ Each run writes to a daily log file in the `logs` folder inside the data folder 
 ```
 
 - It records key application events, errors with stack traces, the status and time of each request, device verification, when your settings and snapshot are saved or cleared, and a generic description of each change such as "Payment amount changed".
-- It never records your PIN, date of birth, client number, cookies, verification codes, CSRF token, response bodies, or the amounts, names and dates in the report.
-- Normal runs log at Information level. `--verbose` also logs Debug detail: why a request attempt failed, and the size of each response.
-- Logging is provided by Serilog through Microsoft.Extensions.Logging. Do not log PINs, dates of birth, client numbers, cookies, CSRF tokens, or raw response bodies.
+- At `information` level and above, it never records your PIN, date of birth, client number, cookies, verification codes, CSRF token, response bodies, or the amounts, names and dates in the report.
+- Normal runs log at Information level. To change it for every run, set `logLevel` in `settings.json`. To change it for one run, use `--log-level`, for example `BenefitWatch --log-level debug`. Each level includes everything more serious than itself. It only changes the log file, not what is shown on screen.
+
+  | Level | In the file | What it adds |
+  |---|---|---|
+  | `trace` | `TRC` | Each step: requests before they are sent, response sizes, waits between retries, and files read, written or deleted |
+  | `debug` | `DBG` | The system it runs on, the options in use, what saved data was found, fields missing from a response, the raw server responses and why a request attempt failed |
+  | `information` | `INF` | The normal record of a run, as above |
+  | `warning` | `WRN` | Things that went wrong but were handled: retries, unreadable saved files, an expired or rejected verification code, a response missing a whole list |
+  | `error` | `ERR` | Why a run failed |
+  | `critical` | `CRT` | Crashes and unexpected errors |
+
+- A `trace` or `debug` log holds the raw server responses, so it contains personal details such as your payments and appointments. Only use it when you need it, and do not share the file without checking it. What you send (such as your PIN and verification codes) and cookies are never written, and tokens in a response are replaced with `(hidden)`.
+- Logging is provided by Serilog through Microsoft.Extensions.Logging. Do not log PINs, dates of birth, client numbers, cookies, CSRF tokens, or, above `debug` level, raw response bodies.
 
 ## Where things are stored
 
@@ -134,7 +145,8 @@ If you ever think the files were exposed, change your PIN on MyMSD, then run `Be
   "clientNumber": "121212121",
   "dateOfBirth": "20/03/1997",
   "pin": "1234",
-  "rememberPin": true
+  "rememberPin": true,
+  "logLevel": "Information"
 }
 ```
 
@@ -145,7 +157,7 @@ Type the date of birth as day/month/year, the way you do on the MyMSD login page
 ## Things to know
 
 - The endpoints are undocumented (they are what the MyMSD website calls) and could change without notice. Check the MyMSD terms of use for automated access, and keep polling gentle. Repeated wrong PINs can lock the account.
-- The label for each benefit comes from the first of `benefitName`, `name`, `benefitType`, `type`, `description`, `displayName`, `title` that exists; otherwise it shows "Benefit 1", "Benefit 2". Run once with `--verbose` and add the right field name to `BenefitLabelKeys` in `SnapshotParser.cs` if needed.
+- The label for each benefit comes from the first of `benefitName`, `name`, `benefitType`, `type`, `description`, `displayName`, `title` that exists; otherwise it shows "Benefit 1", "Benefit 2". Run once with `--log-level debug`, find the response in the log file and add the right field name to `BenefitLabelKeys` in `SnapshotParser.cs` if needed.
 - Appointments use the `endDate` the service provides for the time range, and the location's address is shown on its own row. When no person is named for an appointment, "With" shows `N/A`.
 - Dates are always shown in New Zealand time and formatted for en-NZ, whatever the machine's own settings are. On Linux and macOS that relies on the system time zone data (`tzdata`) and the ICU library. Normal desktops and servers have both; a minimal container may need `tzdata` and `libicu` installed, otherwise times fall back to UTC and dates use a generic format.
 
@@ -194,15 +206,15 @@ dotnet run --project BenefitWatch.Tests                        # the test projec
 ## Continuous integration and releases
 
 - `.github/workflows/ci.yml` builds and tests on Windows, Linux and macOS for every push to `master` and every pull request.
-- `.github/workflows/release.yml` makes a release when you push a tag that starts with `v`. It builds and tests on Windows, Linux and macOS, publishes BenefitWatch for `win-x64`, `linux-x64`, `osx-arm64` and `osx-x64`, and creates a GitHub release with those downloads. Extract a download into its own folder, as it contains many files. GitHub writes the release notes from the merged pull requests. A tag with a dash in it, like `v1.3.1-rc.1`, is marked as a pre-release.
+- `.github/workflows/release.yml` makes a release when you push a tag that starts with `v`. It builds and tests on Windows, Linux and macOS, publishes BenefitWatch for `win-x64`, `linux-x64`, `osx-arm64` and `osx-x64`, and creates a GitHub release with those downloads. Extract a download into its own folder, as it contains many files. GitHub writes the release notes from the merged pull requests. A tag with a dash in it, like `v1.4.0-rc.1`, is marked as a pre-release.
 
 To make a release, first merge everything you want in it to `master`, then update your local copy and tag it:
 
 ```
 git switch master
 git pull
-git tag v1.3.1
-git push origin v1.3.1
+git tag v1.4.0
+git push origin v1.4.0
 ```
 
-Pulling first matters: a tag points at the commit you are on when you create it. The published programs take their version from the tag, so `v1.3.1` gives `1.3.1`. Also change `<Version>` in `BenefitWatch/BenefitWatch.csproj` to the same number, so builds you make yourself report it too.
+Pulling first matters: a tag points at the commit you are on when you create it. The published programs take their version from the tag, so `v1.4.0` gives `1.4.0`. Also change `<Version>` in `BenefitWatch/BenefitWatch.csproj` to the same number, so builds you make yourself report it too.
